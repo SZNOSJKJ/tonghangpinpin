@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "MatchType" ADD VALUE 'AMAZON_FAST';

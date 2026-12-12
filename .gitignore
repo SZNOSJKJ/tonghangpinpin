@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+.env
+.env.local
+apps/web/uploads
+packages/core/prisma/*.db
+tsconfig.tsbuildinfo
+dist
+coverage
+.pgdata
+.screenshots
+*.log

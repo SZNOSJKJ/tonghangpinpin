@@ -1,0 +1,44 @@
+{
+  "name": "@pinyunbao/core",
+  "version": "1.0.0",
+  "private": true,
+  "description": "跨境拼单通用业务模块：定价、拼单、支付、货件、轨迹、邀请返券、客服等",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx --env-file=../../.env prisma/seed.ts",
+    "seed:payment-flow": "tsx --env-file=../../.env scripts/seed-payment-flow.ts"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "5.22.0",
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "bcryptjs": "2.4.3",
+    "clsx": "2.1.1",
+    "decimal.js": "10.4.3",
+    "next": "14.2.15",
+    "next-auth": "4.24.10",
+    "pdf-to-img": "^6.0.0",
+    "pdfjs-dist": "5.6.205",
+    "pinyin-pro": "3.26.0",
+    "tailwind-merge": "2.5.4",
+    "tesseract.js": "^5.1.1",
+    "xlsx": "0.18.5",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "2.4.6",
+    "@types/node": "22.9.0",
+    "china-division": "^2.7.0",
+    "prisma": "5.22.0",
+    "tsx": "4.19.2",
+    "typescript": "5.6.3",
+    "vitest": "2.1.5"
+  }
+}

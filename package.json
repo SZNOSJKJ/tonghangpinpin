@@ -1,0 +1,33 @@
+{
+  "name": "pinyunbao-template",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @pinyunbao/web",
+    "build": "npm run build -w @pinyunbao/web",
+    "start": "npm run start -w @pinyunbao/web",
+    "typecheck": "npm run typecheck -w @pinyunbao/core && npm run typecheck -w @pinyunbao/web",
+    "test": "npm run test -w @pinyunbao/core",
+    "test:integration": "npm run test:integration -w @pinyunbao/core",
+    "db:local": "node scripts/dev-db.mjs",
+    "db:generate": "prisma generate --schema packages/core/prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema packages/core/prisma/schema.prisma",
+    "db:seed": "npm run db:seed -w @pinyunbao/core",
+    "seed:payment-flow": "npm run seed:payment-flow -w @pinyunbao/core"
+  },
+  "devDependencies": {
+    "@types/node": "22.9.0",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "prisma": "5.22.0",
+    "tsx": "4.19.2",
+    "typescript": "5.6.3",
+    "vitest": "2.1.5"
+  }
+}
