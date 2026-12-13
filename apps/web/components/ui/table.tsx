@@ -2,7 +2,12 @@ import * as React from "react";
 import { cn } from "@core/utils";
 
 export function TableWrap({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("w-full overflow-x-auto rounded-xl border bg-card", className)} {...props} />;
+  return (
+    <div
+      className={cn("w-full overflow-x-auto rounded-xl border border-border/80 bg-card shadow-card", className)}
+      {...props}
+    />
+  );
 }
 
 export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
@@ -10,7 +15,7 @@ export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTab
 }
 
 export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn("[&_tr]:border-b bg-muted/50", className)} {...props} />;
+  return <thead className={cn("[&_tr]:border-b bg-muted/40", className)} {...props} />;
 }
 
 export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
@@ -24,12 +29,12 @@ export function TR({ className, ...props }: React.HTMLAttributes<HTMLTableRowEle
 export function TH({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn("h-10 px-4 text-left align-middle text-xs font-medium text-muted-foreground", className)}
+      className={cn("h-11 px-4 text-left align-middle text-xs font-medium text-muted-foreground", className)}
       {...props}
     />
   );
 }
 
 export function TD({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-4 py-3 align-middle", className)} {...props} />;
+  return <td className={cn("px-4 py-3.5 align-middle", className)} {...props} />;
 }

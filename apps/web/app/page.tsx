@@ -55,7 +55,7 @@ export default async function HomePage() {
 
       <section className="container grid gap-4 py-14 sm:grid-cols-2">
         {features.map((feature) => (
-          <div key={feature.title} className="rounded-xl border p-6">
+          <div key={feature.title} className="rounded-xl border bg-card p-6 shadow-card">
             <h2 className="text-base font-semibold">{feature.title}</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{feature.body}</p>
           </div>

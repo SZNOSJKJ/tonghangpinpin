@@ -51,7 +51,7 @@ function Brand() {
         width={1536}
         height={1536}
         priority
-        className="h-12 w-auto shrink-0 object-contain sm:h-16"
+        className="h-9 w-auto shrink-0 object-contain sm:h-11"
       />
       {brand.name}
     </Link>
@@ -70,21 +70,21 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="container flex h-20 items-center gap-6">
+      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-md">
+        <div className="container flex h-[68px] items-center gap-5">
           <Brand />
 
           {authenticated ? (
-            <nav className="hidden items-center gap-1 md:flex">
+            <nav className="hidden items-center gap-0.5 md:flex">
               {nav.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors",
+                    "whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] transition-colors",
                     isActive(item)
-                      ? "bg-secondary font-medium text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
+                      ? "bg-primary/10 font-medium text-primary"
+                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                   )}
                 >
                   {item.label}
@@ -97,7 +97,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             {authenticated ? (
               <>
                 <div className="hidden text-right sm:block">
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs leading-snug text-muted-foreground">
                     {session.user.email}
                     {role ? ` · ${roleLabel}` : ""}
                   </p>
@@ -129,8 +129,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "whitespace-nowrap rounded-md px-2.5 py-1 text-xs",
-                  isActive(item) ? "bg-secondary font-medium" : "text-muted-foreground",
+                  "whitespace-nowrap rounded-lg px-2.5 py-1 text-xs transition-colors",
+                  isActive(item)
+                    ? "bg-primary/10 font-medium text-primary"
+                    : "text-muted-foreground hover:bg-muted/70",
                 )}
               >
                 {item.label}

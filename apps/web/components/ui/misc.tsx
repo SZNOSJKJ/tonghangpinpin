@@ -5,7 +5,7 @@ export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLS
   return (
     <select
       className={cn(
-        "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-[0_1px_1px_rgba(15,23,42,0.03)] transition-colors hover:border-muted-foreground/30 focus-visible:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -62,11 +62,15 @@ export function Dialog({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-lg rounded-xl border bg-background shadow-xl">
+      <div className="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-lg rounded-2xl border border-border/80 bg-card shadow-2xl">
         <div className="flex items-center justify-between border-b px-5 py-4">
-          <h3 className="text-base font-semibold">{title}</h3>
-          <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground">
+          <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
             ✕
           </button>
         </div>
