@@ -7,7 +7,6 @@ import { kg, money, cn } from "@core/utils";
 import { formatDate, daysLeft } from "@core/constants";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Select, Alert, Empty, Spinner, Dialog } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
@@ -111,7 +110,6 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
     city: "",
     portId: "",
     deadlineWithinDays: "",
-    maxPaidTotal: "",
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -240,7 +238,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
         <CardContent
           className={cn(
             "grid gap-3 sm:grid-cols-2",
-            expressFirstLeg ? "lg:grid-cols-5" : usSameCity ? "lg:grid-cols-4" : "lg:grid-cols-6",
+            usSameCity ? "lg:grid-cols-4" : "lg:grid-cols-6",
           )}
         >
           <Field
@@ -315,19 +313,6 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
                 ))}
             </Select>
           </Field>
-          {expressFirstLeg ? (
-            <Field label="需支付金额 ≤">
-              <Input
-                type="number"
-                min={0}
-                step="100"
-                placeholder={filters.myShipmentId ? "元，留空不限" : "请先选择我的货件"}
-                disabled={!filters.myShipmentId}
-                value={filters.maxPaidTotal}
-                onChange={(event) => setFilters((prev) => ({ ...prev, maxPaidTotal: event.target.value }))}
-              />
-            </Field>
-          ) : null}
           {!amazonFast && !expressFirstLeg ? (
             <Field label="货代收货城市">
               <Select
@@ -390,19 +375,17 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
               </Select>
             </Field>
           ) : null}
-          {standard ? (
-            <Field label="距离截单时间">
-              <Select
-                value={filters.deadlineWithinDays}
-                onChange={(event) => setFilters((prev) => ({ ...prev, deadlineWithinDays: event.target.value }))}
-              >
-                <option value="">不限</option>
-                <option value="3">3 天内截单</option>
-                <option value="7">7 天内截单</option>
-                <option value="14">14 天内截单</option>
-              </Select>
-            </Field>
-          ) : null}
+          <Field label="距离截单时间">
+            <Select
+              value={filters.deadlineWithinDays}
+              onChange={(event) => setFilters((prev) => ({ ...prev, deadlineWithinDays: event.target.value }))}
+            >
+              <option value="">不限</option>
+              <option value="3">3 天内截单</option>
+              <option value="7">7 天内截单</option>
+              <option value="14">14 天内截单</option>
+            </Select>
+          </Field>
           <div className="flex items-end">
             <Button className="w-full" onClick={() => void search()}>
               搜索
