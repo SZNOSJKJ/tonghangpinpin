@@ -56,7 +56,7 @@ export function BarChart({
         {data.map((point, index) => (
           <span
             key={`${point.label}-${index}`}
-            className="flex-1 truncate text-center text-[10px] text-muted-foreground"
+            className="flex-1 truncate text-center text-[11px] text-muted-foreground"
           >
             {index % labelStep === 0 ? point.label : ""}
           </span>

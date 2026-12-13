@@ -356,7 +356,7 @@ export function SupportChatWidget({ context }: SupportChatWidgetProps) {
                     />
                   </div>
                 ) : null}
-                <p className={cn("mt-1 text-[10px]", message.isMine ? "text-primary-foreground/70" : "hint")}>
+                <p className={cn("mt-1 text-xs", message.isMine ? "text-primary-foreground/70" : "hint")}>
                   {message.isMine ? "我" : "客服"} · {formatDateTime(message.createdAt)}
                 </p>
               </div>

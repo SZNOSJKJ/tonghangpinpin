@@ -189,7 +189,7 @@ export default function ChannelDraftsPage() {
                     {draft.validFrom ? formatDateTime(draft.validFrom) : "-"} ~{" "}
                     {draft.validTo ? formatDateTime(draft.validTo) : "-"}
                   </p>
-                  <p className="font-mono text-[10px] text-muted-foreground">指纹 {draft.fingerprint.slice(0, 12)}…</p>
+                  <p className="font-mono text-[11px] text-muted-foreground">指纹 {draft.fingerprint.slice(0, 12)}…</p>
                 </div>
 
                 {draft.priceTiers ? (

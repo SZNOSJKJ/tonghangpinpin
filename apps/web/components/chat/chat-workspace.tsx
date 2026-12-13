@@ -417,7 +417,7 @@ export function ChatWorkspace({ variant }: { variant: "seller" | "cs" }) {
                           />
                         </div>
                       ) : null}
-                      <p className={cn("mt-1 text-[10px]", message.isMine ? "text-primary-foreground/70" : "hint")}>
+                      <p className={cn("mt-1 text-xs", message.isMine ? "text-primary-foreground/70" : "hint")}>
                         {message.senderRole === "SELLER" ? "卖家" : "客服"} · {formatDateTime(message.createdAt)}
                       </p>
                     </div>

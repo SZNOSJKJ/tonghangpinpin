@@ -68,7 +68,7 @@
   }
 
   table {
-    @apply w-full text-sm;
+    @apply w-full text-sm leading-normal;
   }
 }
 

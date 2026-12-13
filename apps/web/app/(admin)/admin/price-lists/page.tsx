@@ -157,7 +157,7 @@ export default function PriceListReviewPage() {
                               <StatusBadge status={draft.status} />
                             </TD>
                             <TD className="text-xs">{draft.riskFlag ?? "-"}</TD>
-                            <TD className="font-mono text-[10px] text-muted-foreground">
+                            <TD className="font-mono text-[11px] text-muted-foreground">
                               {draft.fingerprint.slice(0, 16)}…
                             </TD>
                           </TR>
