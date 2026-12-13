@@ -21,13 +21,20 @@ const SESSION_MAX_AGE = 60 * 60 * 12;
 /** 与 NextAuth 内部规则保持一致：NEXTAUTH_URL 为 https 时才使用 Secure 前缀 Cookie */
 const useSecureCookies = (process.env.NEXTAUTH_URL ?? "").startsWith("https://");
 
+/**
+ * Cookie 按域名隔离、不区分端口，默认的 next-auth.* 名称会与 localhost 上
+ * 其他 NextAuth 应用互相覆盖（密钥不同 → 解密失败 → 被动登出），故改用专属前缀。
+ */
+const cookieName = (suffix: string) =>
+  `${useSecureCookies ? "__Secure-" : ""}pinyunbao.${suffix}`;
+
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: SESSION_MAX_AGE },
   // NextAuth 默认的 sessionToken Cookie 不带过期时间，属浏览器会话 Cookie，
   // 关闭浏览器即丢失导致被动退出登录；这里显式设置 maxAge 使其持久化。
   cookies: {
     sessionToken: {
-      name: `${useSecureCookies ? "__Secure-" : ""}next-auth.session-token`,
+      name: cookieName("session-token"),
       options: {
         httpOnly: true,
         sameSite: "lax",
@@ -35,6 +42,10 @@ export const authOptions: NextAuthOptions = {
         secure: useSecureCookies,
         maxAge: SESSION_MAX_AGE,
       },
+    },
+    csrfToken: {
+      name: cookieName("csrf-token"),
+      options: { httpOnly: true, sameSite: "lax", path: "/", secure: useSecureCookies },
     },
   },
   pages: { signIn: "/login" },
