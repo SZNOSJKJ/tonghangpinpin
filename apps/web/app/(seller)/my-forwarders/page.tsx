@@ -27,16 +27,25 @@ interface Country {
   nameCn: string;
 }
 
-interface OriginCity {
+interface ReceivingCity {
   id: string;
-  nameCn: string;
-  shortName: string;
+  name: string;
 }
 
 interface Port {
   id: string;
   nameCn: string;
   code: string;
+}
+
+interface MyChannel {
+  id: string;
+  name: string;
+  forwarderId: string;
+  countryName: string;
+  divisor: string;
+  active: boolean;
+  shipments: number;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -65,9 +74,15 @@ export default function MyForwardersPage() {
   const [channelOpen, setChannelOpen] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
   const [countries, setCountries] = useState<Country[]>([]);
-  const [cities, setCities] = useState<OriginCity[]>([]);
+  const [cities, setCities] = useState<ReceivingCity[]>([]);
   const [ports, setPorts] = useState<Port[]>([]);
   const [channelForm, setChannelForm] = useState(EMPTY_CHANNEL_FORM);
+
+  const [channelsOpen, setChannelsOpen] = useState(false);
+  const [channelRows, setChannelRows] = useState<MyChannel[]>([]);
+  const [channelLoading, setChannelLoading] = useState(false);
+  const [channelTitle, setChannelTitle] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,7 +104,7 @@ export default function MyForwardersPage() {
     void apiFetch<Country[]>("/api/countries")
       .then(setCountries)
       .catch(() => setCountries([]));
-    void apiFetch<OriginCity[]>("/api/cities?limit=200")
+    void apiFetch<ReceivingCity[]>("/api/receiving-cities")
       .then(setCities)
       .catch(() => setCities([]));
   }, []);
@@ -160,6 +175,38 @@ export default function MyForwardersPage() {
       setError(errorMessage(err));
     } finally {
       setChannelBusy(false);
+    }
+  }
+
+  async function openChannels(forwarderId: string, name: string) {
+    setChannelsOpen(true);
+    setChannelTitle(name);
+    setChannelLoading(true);
+    setError(null);
+    try {
+      const all = await apiFetch<MyChannel[]>("/api/channels/mine");
+      setChannelRows(all.filter((item) => item.forwarderId === forwarderId));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setChannelLoading(false);
+    }
+  }
+
+  async function deleteChannel(channel: MyChannel) {
+    if (!window.confirm(`确定删除渠道「${channel.name}」？删除后不可恢复。`)) return;
+    setDeletingId(channel.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/api/channels/${channel.id}`, { method: "DELETE" });
+      setChannelRows((prev) => prev.filter((item) => item.id !== channel.id));
+      setNotice("渠道已删除");
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -242,6 +289,7 @@ export default function MyForwardersPage() {
                     <TH>渠道数</TH>
                     <TH>说明 / 驳回原因</TH>
                     <TH>提交时间</TH>
+                    <TH>操作</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -255,6 +303,11 @@ export default function MyForwardersPage() {
                       <TD className="text-xs tabular-nums">{row.channels}</TD>
                       <TD className="max-w-[260px] text-xs text-muted-foreground">{row.remark ?? "-"}</TD>
                       <TD className="text-xs">{formatDate(row.createdAt)}</TD>
+                      <TD>
+                        <Button variant="ghost" size="sm" onClick={() => void openChannels(row.id, row.name)}>
+                          渠道
+                        </Button>
+                      </TD>
                     </TR>
                   ))}
                 </TBody>
@@ -310,10 +363,10 @@ export default function MyForwardersPage() {
                 value={channelForm.receivingCityId}
                 onChange={(event) => patchChannel("receivingCityId", event.target.value)}
               >
-                <option value="">不填写</option>
+                <option value="">{cities.length ? "不填写" : "后台暂未配置城市"}</option>
                 {cities.map((city) => (
                   <option key={city.id} value={city.id}>
-                    {city.nameCn}
+                    {city.name}
                   </option>
                 ))}
               </Select>
@@ -353,6 +406,59 @@ export default function MyForwardersPage() {
             保存后渠道立即启用，可在「拼单广场」与「发布货件」的渠道筛选中选择；价格档位在上传价格表后由系统补齐。
           </p>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={channelsOpen}
+        title={`渠道管理 · ${channelTitle}`}
+        onClose={() => setChannelsOpen(false)}
+        footer={
+          <Button variant="outline" onClick={() => setChannelsOpen(false)}>
+            关闭
+          </Button>
+        }
+      >
+        {channelLoading ? (
+          <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
+            <Spinner /> 加载中…
+          </div>
+        ) : channelRows.length === 0 ? (
+          <Empty>该货代下还没有录入渠道</Empty>
+        ) : (
+          <TableWrap>
+            <Table>
+              <THead>
+                <TR>
+                  <TH>渠道</TH>
+                  <TH>目的国</TH>
+                  <TH>体积系数</TH>
+                  <TH>货件</TH>
+                  <TH>操作</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {channelRows.map((channel) => (
+                  <TR key={channel.id}>
+                    <TD className="text-xs font-medium">{channel.name}</TD>
+                    <TD className="text-xs">{channel.countryName}</TD>
+                    <TD className="text-xs tabular-nums">{channel.divisor}</TD>
+                    <TD className="text-xs tabular-nums">{channel.shipments}</TD>
+                    <TD>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={deletingId === channel.id}
+                        onClick={() => void deleteChannel(channel)}
+                      >
+                        {deletingId === channel.id ? "删除中…" : "删除"}
+                      </Button>
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableWrap>
+        )}
       </Dialog>
     </div>
   );
