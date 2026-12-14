@@ -16,6 +16,8 @@ interface PreviewRow {
   country: string;
   channel: string;
   divisor: string;
+  receivingCity: string;
+  destinationPort: string;
   error: string | null;
 }
 
@@ -28,7 +30,8 @@ interface BatchResult {
 
 function downloadTemplate() {
   const content =
-    "货代,国家,渠道,体积系数\n" + "深圳市速航国际物流有限公司,美国,美森快船-美国,6000\n";
+    "货代,国家,渠道,体积系数,货代收货城市,目的地港口\n" +
+    "深圳市速航国际物流有限公司,美国,美森快船-美国,6000,深圳市,USLAX\n";
   const blob = new Blob([`\uFEFF${content}`], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -52,7 +55,15 @@ export default function BatchChannelPage() {
       const form = new FormData();
       form.append("file", file);
       const data = await apiFetch<{
-        rows: { rowNo: number; forwarder: string; country: string; channel: string; divisor: string }[];
+        rows: {
+          rowNo: number;
+          forwarder: string;
+          country: string;
+          channel: string;
+          divisor: string;
+          receivingCity: string;
+          destinationPort: string;
+        }[];
       }>("/api/channels/batch/preview", { method: "POST", body: form });
       const parsed = data.rows.map((row): PreviewRow => {
         const value = Number(row.divisor);
@@ -87,6 +98,8 @@ export default function BatchChannelPage() {
               country: row.country,
               channel: row.channel,
               divisor: Number(row.divisor),
+              receivingCity: row.receivingCity || undefined,
+              destinationPort: row.destinationPort || undefined,
             })),
           }),
         }),
@@ -105,7 +118,7 @@ export default function BatchChannelPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">批量上传货代渠道</h1>
         <p className="hint mt-1">
-          按模板填写后上传，文件需包含「货代、国家、渠道、体积系数」四列；货代必须是自己提交的货代，导入后渠道立即启用。
+          按模板填写后上传，文件需包含「货代、国家、渠道、体积系数」四列，货代收货城市与目的地港口为选填；货代必须是自己提交的货代，导入后渠道立即启用。
         </p>
       </div>
 
@@ -115,7 +128,7 @@ export default function BatchChannelPage() {
         <CardHeader>
           <CardTitle className="text-sm">模板与文件</CardTitle>
           <CardDescription>
-            支持 CSV / TXT / TSV / XLSX / XLS，表头为：货代、国家、渠道、体积系数
+            支持 CSV / TXT / TSV / XLSX / XLS，表头为：货代、国家、渠道、体积系数、货代收货城市、目的地港口（后两列选填）
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -162,6 +175,8 @@ export default function BatchChannelPage() {
                     <TH>国家</TH>
                     <TH>渠道</TH>
                     <TH>体积系数</TH>
+                    <TH>货代收货城市</TH>
+                    <TH>目的地港口</TH>
                     <TH>校验</TH>
                   </TR>
                 </THead>
@@ -173,6 +188,8 @@ export default function BatchChannelPage() {
                       <TD className="text-xs">{row.country || "-"}</TD>
                       <TD className="text-xs">{row.channel || "-"}</TD>
                       <TD className="text-xs tabular-nums">{row.divisor}</TD>
+                      <TD className="text-xs">{row.receivingCity || "-"}</TD>
+                      <TD className="text-xs">{row.destinationPort || "-"}</TD>
                       <TD className={row.error ? "text-xs text-red-600" : "text-xs text-emerald-600"}>
                         {row.error ?? "通过"}
                       </TD>

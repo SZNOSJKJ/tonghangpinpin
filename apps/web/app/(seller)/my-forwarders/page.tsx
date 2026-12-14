@@ -27,6 +27,18 @@ interface Country {
   nameCn: string;
 }
 
+interface OriginCity {
+  id: string;
+  nameCn: string;
+  shortName: string;
+}
+
+interface Port {
+  id: string;
+  nameCn: string;
+  code: string;
+}
+
 const STATUS_LABELS: Record<string, string> = {
   PENDING: "待审核",
   APPROVED: "已通过",
@@ -38,6 +50,8 @@ const EMPTY_CHANNEL_FORM = {
   countryId: "",
   name: "",
   divisor: "6000",
+  receivingCityId: "",
+  destinationPortId: "",
 };
 
 export default function MyForwardersPage() {
@@ -51,6 +65,8 @@ export default function MyForwardersPage() {
   const [channelOpen, setChannelOpen] = useState(false);
   const [channelBusy, setChannelBusy] = useState(false);
   const [countries, setCountries] = useState<Country[]>([]);
+  const [cities, setCities] = useState<OriginCity[]>([]);
+  const [ports, setPorts] = useState<Port[]>([]);
   const [channelForm, setChannelForm] = useState(EMPTY_CHANNEL_FORM);
 
   const load = useCallback(async () => {
@@ -73,7 +89,20 @@ export default function MyForwardersPage() {
     void apiFetch<Country[]>("/api/countries")
       .then(setCountries)
       .catch(() => setCountries([]));
+    void apiFetch<OriginCity[]>("/api/cities?limit=200")
+      .then(setCities)
+      .catch(() => setCities([]));
   }, []);
+
+  useEffect(() => {
+    if (!channelForm.countryId) {
+      setPorts([]);
+      return;
+    }
+    void apiFetch<Port[]>(`/api/ports?countryId=${encodeURIComponent(channelForm.countryId)}`)
+      .then(setPorts)
+      .catch(() => setPorts([]));
+  }, [channelForm.countryId]);
 
   async function submit() {
     setBusy(true);
@@ -98,8 +127,13 @@ export default function MyForwardersPage() {
     }
   }
 
-  function patchChannel(key: "forwarderId" | "countryId" | "name" | "divisor", value: string) {
-    setChannelForm((prev) => ({ ...prev, [key]: value }));
+  function patchChannel(
+    key: "forwarderId" | "countryId" | "name" | "divisor" | "receivingCityId" | "destinationPortId",
+    value: string,
+  ) {
+    setChannelForm((prev) =>
+      key === "countryId" ? { ...prev, countryId: value, destinationPortId: "" } : { ...prev, [key]: value },
+    );
   }
 
   async function submitChannel() {
@@ -114,6 +148,8 @@ export default function MyForwardersPage() {
           countryId: channelForm.countryId,
           name: channelForm.name,
           divisor: Number(channelForm.divisor),
+          receivingCityId: channelForm.receivingCityId || undefined,
+          destinationPortId: channelForm.destinationPortId || undefined,
         }),
       });
       setChannelOpen(false);
@@ -268,6 +304,35 @@ export default function MyForwardersPage() {
               ))}
             </Select>
           </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="货代收货城市">
+              <Select
+                value={channelForm.receivingCityId}
+                onChange={(event) => patchChannel("receivingCityId", event.target.value)}
+              >
+                <option value="">不填写</option>
+                {cities.map((city) => (
+                  <option key={city.id} value={city.id}>
+                    {city.nameCn}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="目的地港口">
+              <Select
+                value={channelForm.destinationPortId}
+                onChange={(event) => patchChannel("destinationPortId", event.target.value)}
+                disabled={!channelForm.countryId}
+              >
+                <option value="">{channelForm.countryId ? "不填写" : "请先选择目的国"}</option>
+                {ports.map((port) => (
+                  <option key={port.id} value={port.id}>
+                    {port.code} · {port.nameCn}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="渠道名称">
               <Input

@@ -179,6 +179,7 @@ model Port {
   city      String?
   active    Boolean    @default(true)
   shipments Shipment[]
+  channels  Channel[]
 
   @@unique([countryId, code])
   @@index([countryId])
@@ -194,6 +195,7 @@ model OriginCity {
   pinyin    String
   active    Boolean    @default(true)
   shipments Shipment[]
+  channels  Channel[]
 
   @@index([pinyin])
   @@index([province])
@@ -225,12 +227,19 @@ model Channel {
   submittedBy String?
   priceTiers  Json?
   active      Boolean     @default(false)
+  // 货代收货城市与目的地港口（选填）
+  receivingCityId   String?
+  receivingCity     OriginCity? @relation(fields: [receivingCityId], references: [id])
+  destinationPortId String?
+  destinationPort   Port?       @relation(fields: [destinationPortId], references: [id])
   createdAt   DateTime    @default(now())
   priceLists  PriceList[]
   shipments   Shipment[]
 
   @@unique([forwarderId, name, countryId])
   @@index([submittedBy])
+  @@index([receivingCityId])
+  @@index([destinationPortId])
 }
 
 model PriceList {

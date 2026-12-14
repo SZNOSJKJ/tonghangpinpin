@@ -47,8 +47,16 @@ export const POST = handle(async (req) => {
 
   const start = cells[0]?.[0] === "货代" ? 1 : 0;
   const rows = cells.slice(start).map((row, index) => {
-    const [forwarder = "", country = "", channel = "", divisor = ""] = row;
-    return { rowNo: index + 1, forwarder, country, channel, divisor: divisor || "6000" };
+    const [forwarder = "", country = "", channel = "", divisor = "", receivingCity = "", destinationPort = ""] = row;
+    return {
+      rowNo: index + 1,
+      forwarder,
+      country,
+      channel,
+      divisor: divisor || "6000",
+      receivingCity,
+      destinationPort,
+    };
   });
   if (rows.length === 0) throw new ApiError(422, "EMPTY_ROWS", "表格里没有可导入的数据行");
 

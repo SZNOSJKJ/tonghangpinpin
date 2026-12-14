@@ -49,6 +49,8 @@ const createSchema = z.object({
   name: z.string().trim().min(2).max(60),
   divisor: z.coerce.number().min(1000).max(20000),
   transitDays: z.string().trim().max(30).optional(),
+  receivingCityId: z.string().min(1).optional(),
+  destinationPortId: z.string().min(1).optional(),
   // 卖家自建渠道可暂不填价格档位，发布前上传价格表后由系统补齐
   priceTiers: z
     .array(
@@ -72,6 +74,18 @@ export const POST = handle(async (req) => {
   ]);
   if (!forwarder) throw new ApiError(404, "FORWARDER_NOT_FOUND", "货代不存在");
   if (!country) throw new ApiError(404, "COUNTRY_NOT_FOUND", "目的国不存在");
+
+  if (body.receivingCityId) {
+    const city = await prisma.originCity.findUnique({ where: { id: body.receivingCityId } });
+    if (!city) throw new ApiError(404, "CITY_NOT_FOUND", "货代收货城市不存在");
+  }
+  if (body.destinationPortId) {
+    const port = await prisma.port.findUnique({ where: { id: body.destinationPortId } });
+    if (!port) throw new ApiError(404, "PORT_NOT_FOUND", "目的地港口不存在");
+    if (port.countryId !== body.countryId) {
+      throw new ApiError(422, "PORT_COUNTRY_MISMATCH", "目的地港口与目的国不匹配");
+    }
+  }
 
   const isSeller = user.role === "SELLER";
   if (isSeller) {
@@ -97,6 +111,8 @@ export const POST = handle(async (req) => {
       transitDays: body.transitDays ?? null,
       source: "MANUAL",
       submittedBy: user.id,
+      receivingCityId: body.receivingCityId ?? null,
+      destinationPortId: body.destinationPortId ?? null,
       ...(body.priceTiers ? { priceTiers: body.priceTiers as unknown as Prisma.InputJsonValue } : {}),
       // 卖家自建渠道直接启用，便于在拼单广场与发布货件中选用；平台渠道仍由管理员审核后启用
       active: isSeller,
