@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { getProviders, signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
@@ -13,11 +13,19 @@ import { brand } from "@/config/brand";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [wechatEnabled, setWechatEnabled] = useState(false);
+
+  // 仅当服务端配置了微信凭证（Provider 已注册）时才展示微信入口
+  useEffect(() => {
+    getProviders()
+      .then((providers) => setWechatEnabled(Boolean(providers?.wechat)))
+      .catch(() => undefined);
+  }, []);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -27,10 +35,15 @@ export default function LoginPage() {
     }
     setError(null);
     setLoading(true);
-    const result = await signIn("credentials", { email, password, agreed: "true", redirect: false });
+    const result = await signIn("credentials", {
+      identifier,
+      password,
+      agreed: "true",
+      redirect: false,
+    });
     setLoading(false);
     if (!result || result.error) {
-      setError("邮箱或密码不正确");
+      setError("邮箱 / 手机号或密码不正确");
       return;
     }
     router.push("/");
@@ -42,19 +55,19 @@ export default function LoginPage() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-xl">登录</CardTitle>
-          <CardDescription>使用注册邮箱登录{brand.name}</CardDescription>
+          <CardDescription>使用邮箱或手机号登录{brand.name}</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={onSubmit}>
             {error ? <Alert tone="danger">{error}</Alert> : null}
-            <Field label="邮箱">
+            <Field label="邮箱 / 手机号">
               <Input
-                type="email"
+                type="text"
                 required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@company.com"
+                autoComplete="username"
+                value={identifier}
+                onChange={(event) => setIdentifier(event.target.value)}
+                placeholder="you@company.com 或 13800138000"
               />
             </Field>
             <Field label="密码">
@@ -89,6 +102,28 @@ export default function LoginPage() {
               {loading ? "登录中…" : "登录"}
             </Button>
           </form>
+
+          {wechatEnabled ? (
+            <>
+              <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                或
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={!agreed}
+                onClick={() => signIn("wechat", { callbackUrl: "/" })}
+              >
+                微信扫码登录
+              </Button>
+              {!agreed ? (
+                <p className="mt-2 text-xs text-muted-foreground">请先勾选同意协议后再使用微信登录</p>
+              ) : null}
+            </>
+          ) : null}
 
           <div className="mt-5 space-y-2 text-sm text-muted-foreground">
             <p>

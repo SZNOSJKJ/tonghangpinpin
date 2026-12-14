@@ -8,7 +8,8 @@ import {
   inviteLink,
 } from "@core/services/invites";
 
-function maskEmail(email: string): string {
+function maskEmail(email: string | null): string {
+  if (!email) return "-";
   const [name, domain] = email.split("@");
   if (!domain) return "***";
   const head = name.slice(0, 2);

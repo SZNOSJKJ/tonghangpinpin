@@ -75,7 +75,7 @@ export const POST = handle(async (req) => {
 
   let user: {
     id: string;
-    email: string;
+    email: string | null;
     company: string | null;
     role: string;
     verified: boolean;

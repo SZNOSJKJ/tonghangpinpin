@@ -183,9 +183,9 @@ export async function createPaymentFlowFixture(options?: {
       prisma.user.create({ data: data.users.sellerB }),
       prisma.user.create({ data: data.users.admin }),
     ]);
-    state.sellerA = { id: sellerA.id, email: sellerA.email };
-    state.sellerB = { id: sellerB.id, email: sellerB.email };
-    state.admin = { id: admin.id, email: admin.email };
+    state.sellerA = { id: sellerA.id, email: sellerA.email ?? "" };
+    state.sellerB = { id: sellerB.id, email: sellerB.email ?? "" };
+    state.admin = { id: admin.id, email: admin.email ?? "" };
 
     await Promise.all(data.shipments.map((shipment) => prisma.shipment.create({ data: shipment })));
     state.shipmentAId = data.shipments[0].id as string;

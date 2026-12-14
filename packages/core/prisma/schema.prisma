@@ -118,8 +118,13 @@ enum CsStatus {
 
 model User {
   id           String     @id @default(cuid())
-  email        String     @unique
-  password     String
+  email        String?    @unique
+  // 登录标识：手机号（唯一，可用于手机号 + 密码登录）
+  phone        String?    @unique
+  // 微信开放平台 UnionID/OpenID（唯一，用于微信扫码登录）
+  wechatOpenId String?    @unique
+  // 微信登录自动建号时无密码，故允许为空
+  password     String?
   role         Role       @default(SELLER)
   company      String?
   verified     Boolean    @default(false)

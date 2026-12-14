@@ -49,7 +49,7 @@ export function serializeConversation(
     lastMessageAt: Date;
     createdAt: Date;
     messages: { content: string; senderRole: string; createdAt: Date }[];
-    user?: { company: string | null; email: string } | null;
+    user?: { company: string | null; email: string | null } | null;
   },
   viewerRole: string,
 ) {
@@ -74,7 +74,7 @@ export function serializeConversation(
         }
       : null,
     seller: viewerRole === "SELLER" ? undefined : conversation.user
-      ? { company: conversation.user.company, email: conversation.user.email }
+      ? { company: conversation.user.company, email: conversation.user.email ?? "" }
       : null,
     waitSeconds: Math.max(0, Math.floor((Date.now() - conversation.createdAt.getTime()) / 1000)),
   };
