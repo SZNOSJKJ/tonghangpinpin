@@ -367,7 +367,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
                 }))}
             />
           </Field>
-          {!amazonFast && !expressFirstLeg ? (
+          {!expressFirstLeg ? (
             <Field label="货代收货城市">
               <Combobox
                 value={filters.receivingCityId}
