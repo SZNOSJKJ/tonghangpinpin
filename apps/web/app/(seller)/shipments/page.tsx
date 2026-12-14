@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Select, Alert, Dialog, Empty, Spinner } from "@/components/ui/misc";
+import { Select, Alert, Empty, Spinner } from "@/components/ui/misc";
 import { brand } from "@/config/brand";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { StatusBadge } from "@/components/ui/badge";
@@ -25,13 +25,6 @@ interface Channel {
   divisor: string;
   transitDays: string | null;
   weightBands: { minKg: number; maxKg: number | null }[];
-}
-interface PriceList {
-  id: string;
-  status: string;
-  version: number;
-  parseStatus: string;
-  channel: { id: string; name: string; active: boolean } | null;
 }
 interface Port {
   id: string;
@@ -111,7 +104,6 @@ const initialForm = {
   originalFreight: "",
   declaredValue: "",
   deadlineDays: "7",
-  priceListId: "",
 };
 
 export default function ShipmentsPage() {
@@ -247,7 +239,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
   const [channels, setChannels] = useState<Channel[]>([]);
   const [ports, setPorts] = useState<Port[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [priceLists, setPriceLists] = useState<PriceList[]>([]);
   const [receivingCities, setReceivingCities] = useState<CityOption[]>([]);
   const [destinationCities, setDestinationCities] = useState<CityOption[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -255,14 +246,10 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
     id: string;
     chargeableKg: string;
     originalFreight: string;
-    referenceFreight: string;
-    unitPrice: string;
+    referenceFreight: string | null;
+    unitPrice: string | null;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadMessage, setUploadMessage] = useState<string | null>(null);
   const [recognizeFile, setRecognizeFile] = useState<File | null>(null);
   const [recognizing, setRecognizing] = useState(false);
   const [recognizeError, setRecognizeError] = useState<string | null>(null);
@@ -273,24 +260,18 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
     ocrUsed: boolean;
   } | null>(null);
 
-  const loadPriceLists = useCallback(async () => {
-    setPriceLists(await apiFetch<PriceList[]>("/api/price-lists?scope=mine"));
-  }, []);
-
   useEffect(() => {
     void (async () => {
       try {
-        const [channelData, priceData, warehouseData, receivingData, destinationData, portData] = await Promise.all([
+        const [channelData, warehouseData, receivingData, destinationData, portData] = await Promise.all([
           // 发布货件只允许选择自己上传价格表的渠道
           apiFetch<Channel[]>("/api/channels?mine=1"),
-          apiFetch<PriceList[]>("/api/price-lists?scope=mine"),
           apiFetch<Warehouse[]>("/api/warehouses"),
           apiFetch<CityOption[]>("/api/receiving-cities"),
           apiFetch<CityOption[]>("/api/destination-cities"),
           apiFetch<Port[]>("/api/ports"),
         ]);
         setChannels(channelData);
-        setPriceLists(priceData);
         setWarehouses(warehouseData);
         setReceivingCities(receivingData);
         setDestinationCities(destinationData);
@@ -313,10 +294,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
     () => (channel ? ports.filter((port) => port.countryId === channel.countryId) : []),
     [ports, channel],
   );
-  const availablePriceLists = useMemo(
-    () => priceLists.filter((list) => list.channel?.id === form.channelId && list.status !== "REJECTED"),
-    [priceLists, form.channelId],
-  );
 
   function patch(key: keyof typeof initialForm, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -330,8 +307,8 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
         id: string;
         chargeableKg: string;
         originalFreight: string;
-        referenceFreight: string;
-        unitPrice: string;
+        referenceFreight: string | null;
+        unitPrice: string | null;
       }>("/api/shipments", {
         method: "POST",
         body: JSON.stringify({
@@ -348,7 +325,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
           originalFreight: Number(form.originalFreight),
           declaredValue: form.declaredValue ? Number(form.declaredValue) : undefined,
           deadlineDays: Number(form.deadlineDays),
-          priceListId: form.priceListId,
           termsAccepted: firstPublish ? agreed : undefined,
         }),
       });
@@ -360,25 +336,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
       setError(errorMessage(err));
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function uploadPriceList() {
-    if (!uploadFile || !form.channelId) return;
-    setUploadMessage(null);
-    setUploading(true);
-    try {
-      const data = new FormData();
-      data.append("file", uploadFile);
-      data.append("channelId", form.channelId);
-      await apiFetch("/api/price-lists", { method: "POST", body: data });
-      setUploadMessage("上传成功，价格表已进入审核队列，审核通过后即可用于发布");
-      setUploadFile(null);
-      await loadPriceLists();
-    } catch (err) {
-      setUploadMessage(errorMessage(err));
-    } finally {
-      setUploading(false);
     }
   }
 
@@ -430,15 +387,18 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
   return (
     <Card>
       <CardHeader>
-        <CardTitle>发布货件（{step}/3）</CardTitle>
+        <CardTitle>发布货件（{step}/2）</CardTitle>
         <CardDescription>计费重取实重与体积重的较大值；原发货成本以你填报的金额为结算依据</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {error ? <Alert tone="danger">{error}</Alert> : null}
         {result ? (
           <Alert tone="success">
-            货件已提交并上架拼单广场（计费重 {kg(result.chargeableKg)}，系统参考运费 ¥{money(result.referenceFreight)}，单价 ¥
-            {money(result.unitPrice)}/kg）。实付以你填报的 ¥{money(result.originalFreight)} 为结算依据，无需人工审核。
+            货件已提交并上架拼单广场（计费重 {kg(result.chargeableKg)}
+            {result.referenceFreight && result.unitPrice
+              ? `，系统参考运费 ¥${money(result.referenceFreight)}，单价 ¥${money(result.unitPrice)}/kg`
+              : ""}
+            ）。实付以你填报的 ¥{money(result.originalFreight)} 为结算依据，无需人工审核。
             <button className="ml-2 underline" onClick={() => setResult(null)}>
               继续发布
             </button>
@@ -510,7 +470,7 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          {["线路与代理", "货件信息", "价格表与提交"].map((label, index) => (
+          {["线路与代理", "货件信息与提交"].map((label, index) => (
             <div key={label} className="flex items-center gap-2">
               <span
                 className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs ${
@@ -520,7 +480,7 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                 {index + 1}
               </span>
               <span className={step === index + 1 ? "font-medium" : "text-muted-foreground"}>{label}</span>
-              {index < 2 ? <span className="mx-1 text-muted-foreground">→</span> : null}
+              {index < 1 ? <span className="mx-1 text-muted-foreground">→</span> : null}
             </div>
           ))}
         </div>
@@ -535,7 +495,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                     patch("forwarderId", event.target.value);
                     patch("channelId", "");
                     patch("portId", "");
-                    patch("priceListId", "");
                   }}
                 >
                   <option value="">请选择代理</option>
@@ -552,7 +511,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                   disabled={!form.forwarderId}
                   onChange={(event) => {
                     patch("channelId", event.target.value);
-                    patch("priceListId", "");
                     patch("portId", "");
                   }}
                 >
@@ -728,68 +686,13 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
               </Field>
             </div>
 
-            <div className="flex justify-between">
-              <Button variant="outline" onClick={() => setStep(1)}>
-                上一步
-              </Button>
-              <Button
-                disabled={
-                  !form.productName.trim() ||
-                  !form.pieces ||
-                  !form.grossWeightKg ||
-                  !form.volumeWeightKg ||
-                  !form.originalFreight ||
-                  !form.deadlineDays
-                }
-                onClick={() => setStep(3)}
-              >
-                下一步
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        {step === 3 ? (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium">选择价格表</p>
-              <Button variant="outline" size="sm" onClick={() => setUploadOpen(true)}>
-                上传新价格表
-              </Button>
-            </div>
-            {availablePriceLists.length === 0 ? (
-              <Empty>该渠道还没有可用价格表，请先上传（审核通过后才能用于发布）</Empty>
-            ) : (
-              <div className="space-y-2">
-                {availablePriceLists.map((list) => (
-                  <label
-                    key={list.id}
-                    className={`flex cursor-pointer items-center justify-between rounded-md border p-3 text-sm ${
-                      form.priceListId === list.id ? "border-primary bg-primary/5" : ""
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name="priceList"
-                        checked={form.priceListId === list.id}
-                        onChange={() => patch("priceListId", list.id)}
-                      />
-                      价格表 v{list.version}
-                      <span className="hint">{list.channel?.name}</span>
-                    </span>
-                    <StatusBadge status={list.status} label={list.status === "APPROVED" ? "已过审" : "待审核"} />
-                  </label>
-                ))}
-              </div>
-            )}
-
             <div className="rounded-lg border bg-muted/40 p-4 text-sm">
               <p className="font-medium">发布后说明</p>
               <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
                 <li>货件提交后状态为「待拼单」，即刻进入拼单广场等待同线路卖家匹配，无需人工审核</li>
                 <li>品名对其他卖家恒为「普通货物」，不会泄露任何字符</li>
-                <li>计费重按 MAX(实重, 体积重) 计算，平台参考运费仅作提示，实付以你填报的原发货成本为准</li>
+                <li>发布不校验价格表审核状态；渠道价格表过审后，货件才会出现在拼单广场</li>
+                <li>计费重按 MAX(实重, 体积重) 计算，实付以你填报的原发货成本为准</li>
               </ul>
             </div>
 
@@ -808,46 +711,28 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
             ) : null}
 
             <div className="flex justify-between">
-              <Button variant="outline" onClick={() => setStep(2)}>
+              <Button variant="outline" onClick={() => setStep(1)}>
                 上一步
               </Button>
-              <Button disabled={!form.priceListId || submitting || (firstPublish && !agreed)} onClick={submit}>
+              <Button
+                disabled={
+                  submitting ||
+                  !form.productName.trim() ||
+                  !form.pieces ||
+                  !form.grossWeightKg ||
+                  !form.volumeWeightKg ||
+                  !form.originalFreight ||
+                  !form.deadlineDays ||
+                  (firstPublish && !agreed)
+                }
+                onClick={submit}
+              >
                 {submitting ? "提交中…" : "提交货件"}
               </Button>
             </div>
           </div>
         ) : null}
       </CardContent>
-
-      <Dialog
-        open={uploadOpen}
-        title="上传价格表"
-        onClose={() => setUploadOpen(false)}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setUploadOpen(false)}>
-              关闭
-            </Button>
-            <Button disabled={!uploadFile || uploading} onClick={uploadPriceList}>
-              {uploading ? "上传中…" : "上传"}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            支持 TXT / CSV / XLSX，最大 20MB。PDF 暂不支持文本层解析，请转成表格后上传。
-          </p>
-          <input
-            type="file"
-            accept=".txt,.csv,.xlsx,.xls,.pdf"
-            onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)}
-            className="block w-full text-sm"
-          />
-          {form.channelId ? <p className="hint">上传至渠道：{channel?.name}</p> : <Alert tone="warning">请先在第 1 步选择渠道</Alert>}
-          {uploadMessage ? <Alert tone={uploadMessage.includes("成功") ? "success" : "danger"}>{uploadMessage}</Alert> : null}
-        </div>
-      </Dialog>
     </Card>
   );
 }

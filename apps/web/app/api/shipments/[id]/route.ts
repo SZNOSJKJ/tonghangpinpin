@@ -75,13 +75,15 @@ export const GET = handle(async (_req, { params }: { params: { id: string } }) =
       divisor: shipment.channel.divisor.toFixed(2),
     },
     forwarder: { id: shipment.channel.forwarder.id, name: shipment.channel.forwarder.name },
-    priceList: {
-      id: shipment.priceList.id,
-      status: shipment.priceList.status,
-      parseStatus: shipment.priceList.parseStatus,
-      version: shipment.priceList.version,
-      filePath: shipment.priceList.filePath,
-    },
+    priceList: shipment.priceList
+      ? {
+          id: shipment.priceList.id,
+          status: shipment.priceList.status,
+          parseStatus: shipment.priceList.parseStatus,
+          version: shipment.priceList.version,
+          filePath: shipment.priceList.filePath,
+        }
+      : null,
     match: shipment.matchParty
       ? {
           id: shipment.matchParty.match.id,

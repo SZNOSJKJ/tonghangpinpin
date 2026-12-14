@@ -24,7 +24,8 @@ export const createShipmentSchema = z.object({
   declaredValue: z.coerce.number().positive().max(100_000_000).optional(),
   /** 离截单时间（天）：提交时换算为截止时间 */
   deadlineDays: z.coerce.number().int().min(1, "离截单时间至少 1 天").max(365),
-  priceListId: z.string().min(1),
+  /** 价格表：不传时自动取该渠道最新一张已过审价格表 */
+  priceListId: z.string().min(1).optional(),
   termsAccepted: z.boolean().optional(),
 });
 
@@ -60,10 +61,9 @@ export function resolveTermsAcceptance(
 }
 
 export async function createShipment(userId: string, input: CreateShipmentInput) {
-  const [receivingCity, channel, priceList, sensitiveGoods, port, warehouse] = await Promise.all([
+  const [receivingCity, channel, sensitiveGoods, port, warehouse] = await Promise.all([
     prisma.receivingCity.findUnique({ where: { id: input.receivingCityId } }),
     prisma.channel.findUnique({ where: { id: input.channelId } }),
-    prisma.priceList.findUnique({ where: { id: input.priceListId } }),
     prisma.sensitiveGoods.findMany({ where: { active: true } }),
     prisma.port.findUnique({ where: { id: input.portId } }),
     prisma.warehouse.findUnique({ where: { id: input.warehouseId } }),
@@ -93,10 +93,21 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
       throw new ApiError(422, "DESTINATION_CITY_INVALID", "目的地城市不在平台字典中，请重新选择");
     }
   }
-  if (!priceList || priceList.channelId !== channel.id) {
+  // 价格表只作记录，不阻断发布：优先取该渠道最新一张已过审价格表，没有则取最新一张
+  const priceList = input.priceListId
+    ? await prisma.priceList.findUnique({ where: { id: input.priceListId } })
+    : (await prisma.priceList.findFirst({
+        where: { channelId: input.channelId, status: "APPROVED" },
+        orderBy: { createdAt: "desc" },
+      })) ??
+      (await prisma.priceList.findFirst({
+        where: { channelId: input.channelId },
+        orderBy: { createdAt: "desc" },
+      }));
+  if (priceList && priceList.channelId !== channel.id) {
     throw new ApiError(422, "PRICE_LIST_MISMATCH", "价格表与所选渠道不匹配");
   }
-  if (priceList.status === "REJECTED") {
+  if (priceList && input.priceListId && priceList.status === "REJECTED") {
     throw new ApiError(422, "PRICE_LIST_REJECTED", "该价格表已被驳回，无法用于发布");
   }
   if (input.pieces > 1 && input.grossWeightKg / input.pieces > 1000) {
@@ -139,13 +150,11 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
     divisor: channel.divisor,
   });
 
+  // 单价仅用于页面参考金额：渠道缺档位时不影响发布，参考值置空
   const unitPrice = resolveUnitPrice(channel.priceTiers, chargeable.chargeableKg);
-  if (!unitPrice) {
-    throw new ApiError(422, "PRICE_TIER_MISSING", "该渠道价格表缺少对应重量档位，暂不可发布");
-  }
 
   // 原发货成本以卖家填报为准；系统参考值仅用于页面提示，不覆盖填报值
-  const referenceFreight = chargeable.chargeableKg.times(unitPrice).toDecimalPlaces(2);
+  const referenceFreight = unitPrice ? chargeable.chargeableKg.times(unitPrice).toDecimalPlaces(2) : null;
   const originalFreight = new Prisma.Decimal(input.originalFreight.toFixed(2));
 
   const shipment = await prisma.shipment.create({
@@ -164,7 +173,7 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
       chargeableKg: chargeable.chargeableKg.toFixed(2),
       originalFreight: originalFreight.toFixed(2),
       declaredValue: input.declaredValue ? input.declaredValue.toFixed(2) : null,
-      priceListId: priceList.id,
+      priceListId: priceList?.id ?? null,
       departDate: null,
       deadline,
       status: "PENDING_REVIEW",

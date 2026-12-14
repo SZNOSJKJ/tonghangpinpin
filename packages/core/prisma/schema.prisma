@@ -350,8 +350,8 @@ model Shipment {
   chargeableKg    Decimal        @db.Decimal(10, 2)
   originalFreight Decimal        @db.Decimal(14, 2)
   declaredValue   Decimal?       @db.Decimal(14, 2)
-  priceListId     String
-  priceList       PriceList      @relation(fields: [priceListId], references: [id])
+  priceListId     String?
+  priceList       PriceList?     @relation(fields: [priceListId], references: [id])
   // 计划发运日期：新发布流程不再填写，保留以兼容旧数据
   departDate      DateTime?
   deadline        DateTime?
