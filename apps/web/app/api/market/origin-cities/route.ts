@@ -3,29 +3,14 @@ import { handle, ok } from "@core/api";
 import { requireRole } from "@core/auth";
 
 export const GET = handle(async () => {
-  const user = await requireRole(["SELLER"]);
+  await requireRole(["SELLER"]);
 
-  const rows = await prisma.shipment.findMany({
-    where: {
-      status: "PENDING_REVIEW",
-      userId: { not: user.id },
-      priceList: { status: "APPROVED" },
-      channel: { active: true },
-    },
-    distinct: ["originCityId"],
-    select: {
-      originCityId: true,
-      originCity: {
-        select: { id: true, nameCn: true, shortName: true, province: true, active: true },
-      },
-    },
+  // 筛选用「货代收货城市」：读取后台维护的城市字典，卖家可按字典中的任意城市筛选货件
+  const cities = await prisma.receivingCity.findMany({
+    where: { active: true },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true },
   });
-
-  const cities = rows
-    .map((row) => row.originCity)
-    .filter((city) => city.active)
-    .sort((a, b) => a.province.localeCompare(b.province, "zh-CN") || a.nameCn.localeCompare(b.nameCn, "zh-CN"))
-    .map((city) => ({ id: city.id, nameCn: city.nameCn, shortName: city.shortName, province: city.province }));
 
   return ok(cities);
 });

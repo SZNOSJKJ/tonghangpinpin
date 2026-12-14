@@ -33,6 +33,7 @@ export const GET = handle(async (req) => {
             : "STANDARD",
     countryId: url.searchParams.get("countryId"),
     originCityId: url.searchParams.get("originCityId"),
+    receivingCityId: url.searchParams.get("receivingCityId"),
     forwarderId: url.searchParams.get("forwarderId"),
     channelId: url.searchParams.get("channelId"),
     warehouseId: url.searchParams.get("warehouseId"),

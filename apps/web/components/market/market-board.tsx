@@ -76,11 +76,9 @@ interface Warehouse {
   name: string;
   active: boolean;
 }
-interface OriginCity {
+interface ReceivingCityOption {
   id: string;
-  nameCn: string;
-  shortName: string;
-  province: string;
+  name: string;
 }
 interface MyShipment {
   id: string;
@@ -97,7 +95,7 @@ const EMPTY_FILTERS = {
   forwarderId: "",
   channelId: "",
   warehouseId: "",
-  originCityId: "",
+  receivingCityId: "",
   city: "",
   portId: "",
   deadlineWithinDays: "",
@@ -142,7 +140,8 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
   const [channels, setChannels] = useState<Channel[]>([]);
   const [ports, setPorts] = useState<Port[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [originCities, setOriginCities] = useState<OriginCity[]>([]);
+  // 货代收货城市字典（接口 /api/market/origin-cities 现返回 ReceivingCity 列表）
+  const [originCities, setOriginCities] = useState<ReceivingCityOption[]>([]);
   const [destinationCities, setDestinationCities] = useState<string[]>([]);
   const [myShipments, setMyShipments] = useState<MyShipment[]>([]);
   const [forwarders, setForwarders] = useState<ForwarderOption[]>([]);
@@ -202,7 +201,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
             apiFetch<MyShipment[]>("/api/shipments?status=PENDING_REVIEW"),
             apiFetch<Port[]>("/api/ports"),
             apiFetch<Warehouse[]>("/api/warehouses"),
-            apiFetch<OriginCity[]>("/api/market/origin-cities"),
+            apiFetch<ReceivingCityOption[]>("/api/market/origin-cities"),
             usSameCity
               ? apiFetch<string[]>("/api/market/destination-cities")
               : Promise.resolve<string[]>([]),
@@ -369,12 +368,11 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
           {!amazonFast && !expressFirstLeg ? (
             <Field label="货代收货城市">
               <Combobox
-                value={filters.originCityId}
-                onChange={(next) => setFilters((prev) => ({ ...prev, originCityId: next }))}
+                value={filters.receivingCityId}
+                onChange={(next) => setFilters((prev) => ({ ...prev, receivingCityId: next }))}
                 options={originCities.map((city) => ({
                   value: city.id,
-                  label: `${city.province} · ${city.nameCn}`,
-                  keywords: city.nameCn,
+                  label: city.name,
                 }))}
               />
             </Field>

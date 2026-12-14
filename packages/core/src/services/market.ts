@@ -10,6 +10,8 @@ export interface MarketSearchParams {
   marketType?: "STANDARD" | "US_SAME_CITY" | "AMAZON_FAST" | "EXPRESS_FIRST_LEG" | null;
   countryId?: string | null;
   originCityId?: string | null;
+  /** 货代收货城市（后台维护字典），按货件所属渠道的收货城市过滤 */
+  receivingCityId?: string | null;
   forwarderId?: string | null;
   channelId?: string | null;
   warehouseId?: string | null;
@@ -51,6 +53,7 @@ export async function searchMarket(params: MarketSearchParams) {
 
   const channelWhere: Prisma.ChannelWhereInput = { active: true };
   if (params.forwarderId) channelWhere.forwarderId = params.forwarderId;
+  if (params.receivingCityId) channelWhere.receivingCityId = params.receivingCityId;
   if (usSameCity) channelWhere.country = { code: "US" };
 
   const candidates = await prisma.shipment.findMany({
