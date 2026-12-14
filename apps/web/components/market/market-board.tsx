@@ -102,6 +102,35 @@ const EMPTY_FILTERS = {
   deadlineWithinDays: "",
 };
 
+// 货件卡片只显示脱敏后的货代名：保留地区与行业通用表述，隐藏名称里的品牌关键词
+const FORWARDER_LOCATION =
+  /^(?:[\u4e00-\u9fa5]{2,3}?[市省县区]|上海|北京|天津|重庆|广州|深圳|东莞|佛山|杭州|宁波|义乌|厦门|青岛|苏州|南京|成都|武汉|郑州|西安|长沙|合肥|福州|泉州|汕头|珠海|中山|惠州|嘉兴|温州|金华|无锡|常州|大连|沈阳|济南|烟台|临沂|香港)/;
+const FORWARDER_SUFFIXES = [
+  "国际物流有限公司",
+  "国际货运代理有限公司",
+  "国际货运有限公司",
+  "跨境供应链有限公司",
+  "供应链有限公司",
+  "货运代理有限公司",
+  "物流有限公司",
+  "国际物流",
+  "国际货运",
+  "供应链",
+  "货运代理",
+  "物流",
+  "有限责任公司",
+  "有限公司",
+  "公司",
+];
+
+function maskForwarderName(name: string): string {
+  const location = name.match(FORWARDER_LOCATION)?.[0] ?? "";
+  const rest = name.slice(location.length);
+  const suffix = FORWARDER_SUFFIXES.find((item) => rest.endsWith(item)) ?? "";
+  const keyword = rest.slice(0, rest.length - suffix.length);
+  return `${location}${keyword ? "*" : ""}${suffix}`;
+}
+
 export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMAZON_FAST" | "EXPRESS_FIRST_LEG" }) {
   const usSameCity = mode === "US_SAME_CITY";
   const amazonFast = mode === "AMAZON_FAST";
@@ -450,7 +479,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
                       {item.portName ? ` · ${item.portName}` : ""}
                     </CardTitle>
                     <p className="hint">
-                      {item.forwarderName} ·{" "}
+                      {maskForwarderName(item.forwarderName)} ·{" "}
                       {item.channelName}
                       {item.channelTransitDays ? ` · ${item.channelTransitDays}` : ""}
                     </p>
