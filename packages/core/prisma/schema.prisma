@@ -195,10 +195,20 @@ model OriginCity {
   pinyin    String
   active    Boolean    @default(true)
   shipments Shipment[]
-  channels  Channel[]
 
   @@index([pinyin])
   @@index([province])
+}
+
+// 货代收货城市：后台自行维护，供渠道录入与批量导入时选择
+model ReceivingCity {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  channels  Channel[]
+
+  @@index([active])
 }
 
 model Forwarder {
@@ -229,7 +239,7 @@ model Channel {
   active      Boolean     @default(false)
   // 货代收货城市与目的地港口（选填）
   receivingCityId   String?
-  receivingCity     OriginCity? @relation(fields: [receivingCityId], references: [id])
+  receivingCity     ReceivingCity? @relation(fields: [receivingCityId], references: [id])
   destinationPortId String?
   destinationPort   Port?       @relation(fields: [destinationPortId], references: [id])
   createdAt   DateTime    @default(now())

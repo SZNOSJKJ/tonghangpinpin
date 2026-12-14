@@ -151,7 +151,7 @@ export default function BatchChannelPage() {
             />
           </Field>
           <p className="hint">
-            体积系数留空时默认 6000；国家可填中文名（如「美国」）或国家代码；Excel 只读取第一个工作表，文件不超过 5MB。
+            体积系数留空时默认 6000；国家可填中文名（如「美国」）或国家代码；货代收货城市填「深圳」「深圳市」均可，不在平台城市库的城市会留空并提示；Excel 只读取第一个工作表，文件不超过 5MB。
           </p>
         </CardContent>
       </Card>
@@ -219,7 +219,7 @@ export default function BatchChannelPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {result.failed + result.skipped === 0 ? (
+            {result.failed + result.skipped === 0 && !result.results.some((item) => item.message) ? (
               <Alert tone="success">全部导入成功，已可在拼单广场与发布货件的渠道筛选中选择。</Alert>
             ) : (
               <TableWrap>
@@ -233,11 +233,13 @@ export default function BatchChannelPage() {
                   </THead>
                   <TBody>
                     {result.results
-                      .filter((item) => item.status !== "CREATED")
+                      .filter((item) => item.status !== "CREATED" || item.message)
                       .map((item) => (
                         <TR key={item.row}>
                           <TD className="text-xs tabular-nums">{item.row}</TD>
-                          <TD className="text-xs">{item.status === "SKIPPED" ? "已跳过" : "失败"}</TD>
+                          <TD className="text-xs">
+                            {item.status === "SKIPPED" ? "已跳过" : item.status === "FAILED" ? "失败" : "成功"}
+                          </TD>
                           <TD className="text-xs text-muted-foreground">{item.message ?? "-"}</TD>
                         </TR>
                       ))}

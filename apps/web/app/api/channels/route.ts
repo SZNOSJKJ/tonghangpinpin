@@ -76,7 +76,7 @@ export const POST = handle(async (req) => {
   if (!country) throw new ApiError(404, "COUNTRY_NOT_FOUND", "目的国不存在");
 
   if (body.receivingCityId) {
-    const city = await prisma.originCity.findUnique({ where: { id: body.receivingCityId } });
+    const city = await prisma.receivingCity.findUnique({ where: { id: body.receivingCityId } });
     if (!city) throw new ApiError(404, "CITY_NOT_FOUND", "货代收货城市不存在");
   }
   if (body.destinationPortId) {
