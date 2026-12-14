@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, errorMessage } from "@core/client";
 import { formatDateTime, CONVERSATION_STATUS_LABELS } from "@core/constants";
 import { Button } from "@/components/ui/button";
+import { SupportMascot } from "./support-mascot";
 import { Input } from "@/components/ui/input";
 import { Alert, Spinner } from "@/components/ui/misc";
 import { cn } from "@core/utils";
@@ -295,8 +296,11 @@ export function SupportChatWidget({ context }: SupportChatWidgetProps) {
         type="button"
         onClick={() => void openPanel()}
         aria-label="打开在线客服"
-        className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-lg transition-opacity hover:opacity-90"
+        className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-full border border-border/80 bg-card py-1.5 pl-1.5 pr-4 text-sm font-medium text-primary shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-card-hover"
       >
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+          <SupportMascot size={30} />
+        </span>
         在线客服
         {unread ? <span className="h-2 w-2 rounded-full bg-red-500" aria-label="有新回复" /> : null}
       </button>
@@ -306,13 +310,18 @@ export function SupportChatWidget({ context }: SupportChatWidgetProps) {
   return (
     <div className="fixed bottom-6 right-6 z-50 flex h-[480px] w-[min(360px,calc(100vw-3rem))] flex-col overflow-hidden rounded-xl border bg-card shadow-2xl">
       <div className="flex items-center justify-between border-b px-3 py-2">
-        <div>
-          <p className="text-sm font-semibold">在线客服 · {context}</p>
-          <p className="hint">
-            {active
-              ? `${statusLabel} · ${connected ? "实时连接中" : polling ? "已切换为轮询（3 秒）" : "重连中"}`
-              : "有问题请留言，客服会尽快接入"}
-          </p>
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
+            <SupportMascot size={24} waving={false} />
+          </span>
+          <div>
+            <p className="text-sm font-semibold">在线客服 · {context}</p>
+            <p className="hint">
+              {active
+                ? `${statusLabel} · ${connected ? "实时连接中" : polling ? "已切换为轮询（3 秒）" : "重连中"}`
+                : "有问题请留言，客服会尽快接入"}
+            </p>
+          </div>
         </div>
         <button
           type="button"
