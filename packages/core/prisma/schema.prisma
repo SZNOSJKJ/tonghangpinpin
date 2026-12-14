@@ -200,6 +200,16 @@ model OriginCity {
   @@index([province])
 }
 
+// 目的地城市（美国同城卡派等场景）：后台单独维护
+model DestinationCity {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([active])
+}
+
 // 货代收货城市：后台自行维护，供渠道录入与批量导入时选择
 model ReceivingCity {
   id        String    @id @default(cuid())

@@ -57,6 +57,11 @@ interface ReceivingCity {
   name: string;
   active: boolean;
 }
+interface DestinationCity {
+  id: string;
+  name: string;
+  active: boolean;
+}
 
 export default function BaseDataPage() {
   const [tab, setTab] = useState("channels");
@@ -68,6 +73,8 @@ export default function BaseDataPage() {
   const [portCityEdits, setPortCityEdits] = useState<Record<string, string>>({});
   const [receivingCities, setReceivingCities] = useState<ReceivingCity[]>([]);
   const [cityName, setCityName] = useState("");
+  const [destinationCities, setDestinationCities] = useState<DestinationCity[]>([]);
+  const [destCityName, setDestCityName] = useState("");
   const [cityCount, setCityCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -93,16 +100,25 @@ export default function BaseDataPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [channelData, forwarderData, countryData, cities, warehouseData, portData, cityData] =
-        await Promise.all([
-          apiFetch<Channel[]>("/api/channels"),
-          apiFetch<Forwarder[]>("/api/forwarders"),
-          apiFetch<Country[]>("/api/countries"),
-          apiFetch<unknown[]>("/api/cities?limit=200"),
-          apiFetch<Warehouse[]>("/api/warehouses?all=1"),
-          apiFetch<Port[]>("/api/ports"),
-          apiFetch<ReceivingCity[]>("/api/receiving-cities?all=1"),
-        ]);
+      const [
+        channelData,
+        forwarderData,
+        countryData,
+        cities,
+        warehouseData,
+        portData,
+        cityData,
+        destCityData,
+      ] = await Promise.all([
+        apiFetch<Channel[]>("/api/channels"),
+        apiFetch<Forwarder[]>("/api/forwarders"),
+        apiFetch<Country[]>("/api/countries"),
+        apiFetch<unknown[]>("/api/cities?limit=200"),
+        apiFetch<Warehouse[]>("/api/warehouses?all=1"),
+        apiFetch<Port[]>("/api/ports"),
+        apiFetch<ReceivingCity[]>("/api/receiving-cities?all=1"),
+        apiFetch<DestinationCity[]>("/api/destination-cities?all=1"),
+      ]);
       setChannels(channelData);
       setForwarders(forwarderData);
       setCountries(countryData);
@@ -110,6 +126,7 @@ export default function BaseDataPage() {
       setWarehouses(warehouseData);
       setPorts(portData);
       setReceivingCities(cityData);
+      setDestinationCities(destCityData);
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -291,6 +308,39 @@ export default function BaseDataPage() {
     setError(null);
     try {
       await apiFetch(`/api/receiving-cities/${city.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !city.active }),
+      });
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function createDestinationCity() {
+    const name = destCityName.trim();
+    if (name.length < 2) {
+      setError("城市名称至少 2 个字");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch("/api/destination-cities", { method: "POST", body: JSON.stringify({ name }) });
+      setDestCityName("");
+      setNotice("目的地城市已新增，美国同城卡派拼单筛选即可选择");
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleDestinationCity(city: DestinationCity) {
+    setError(null);
+    try {
+      await apiFetch(`/api/destination-cities/${city.id}`, {
         method: "PATCH",
         body: JSON.stringify({ active: !city.active }),
       });
@@ -570,6 +620,49 @@ export default function BaseDataPage() {
                           type="button"
                           className="text-muted-foreground hover:text-foreground"
                           onClick={() => void toggleReceivingCity(city)}
+                        >
+                          {city.active ? "停用" : "启用"}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+            <Card className="md:col-span-2">
+              <CardHeader>
+                <CardTitle>美国目的地城市（{destinationCities.length}）</CardTitle>
+                <CardDescription>
+                  后台单独维护，用于美国同城卡派拼单的「目的地城市」筛选，与港口配置无关
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex gap-2">
+                  <Input
+                    value={destCityName}
+                    onChange={(event) => setDestCityName(event.target.value)}
+                    placeholder="如：洛杉矶"
+                  />
+                  <Button size="sm" disabled={busy} onClick={() => void createDestinationCity()}>
+                    新增
+                  </Button>
+                </div>
+                {destinationCities.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">还没有目的地城市，先新增一个。</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {destinationCities.map((city) => (
+                      <span
+                        key={city.id}
+                        className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs ${
+                          city.active ? "" : "opacity-60"
+                        }`}
+                      >
+                        {city.name}
+                        <button
+                          type="button"
+                          className="text-muted-foreground hover:text-foreground"
+                          onClick={() => void toggleDestinationCity(city)}
                         >
                           {city.active ? "停用" : "启用"}
                         </button>

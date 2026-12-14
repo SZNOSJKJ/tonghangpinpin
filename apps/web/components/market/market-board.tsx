@@ -203,7 +203,9 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
             apiFetch<Warehouse[]>("/api/warehouses"),
             apiFetch<ReceivingCityOption[]>("/api/market/origin-cities"),
             usSameCity
-              ? apiFetch<string[]>("/api/market/destination-cities")
+              ? apiFetch<{ id: string; name: string }[]>("/api/destination-cities").then((list) =>
+                  list.map((city) => city.name),
+                )
               : Promise.resolve<string[]>([]),
             // 卖家只会拿到自己添加的货代，代理下拉据此过滤
             apiFetch<ForwarderOption[]>("/api/forwarders"),
