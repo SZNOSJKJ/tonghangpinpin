@@ -285,18 +285,36 @@ export default function BaseDataPage() {
   }
 
   async function createReceivingCity() {
-    const name = cityName.trim();
-    if (name.length < 2) {
-      setError("城市名称至少 2 个字");
+    // 每行一个城市，也支持逗号/分号分隔
+    const names = cityName
+      .split(/[\n,，、;；]+/)
+      .map((name) => name.trim())
+      .filter(Boolean);
+    if (names.length === 0) {
+      setError("请填写城市名称");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await apiFetch("/api/receiving-cities", { method: "POST", body: JSON.stringify({ name }) });
-      setCityName("");
-      setNotice("城市已新增，卖家可在渠道录入时选择");
+      const result = await apiFetch<{ created: number; skipped: string[]; invalid: string[] }>(
+        "/api/receiving-cities/bulk",
+        { method: "POST", body: JSON.stringify({ names }) },
+      );
+      const parts = [`已新增 ${result.created} 个货代收货城市`];
+      if (result.skipped.length > 0) parts.push(`${result.skipped.length} 个已存在已跳过`);
+      if (result.invalid.length > 0) {
+        const preview = result.invalid.slice(0, 5).join("、") + (result.invalid.length > 5 ? " 等" : "");
+        parts.push(`${result.invalid.length} 个名称长度不合法未创建（${preview}）`);
+      }
+      const message = parts.join("；");
       await load();
+      if (result.created === 0) {
+        setError(message);
+      } else {
+        setCityName("");
+        setNotice(message);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -612,15 +630,21 @@ export default function BaseDataPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="flex gap-2">
-                  <Input
+                <div className="space-y-2">
+                  <Textarea
+                    rows={4}
                     value={cityName}
                     onChange={(event) => setCityName(event.target.value)}
-                    placeholder="如：义乌"
+                    placeholder={"义乌\n深圳\n广州"}
                   />
-                  <Button size="sm" disabled={busy} onClick={() => void createReceivingCity()}>
-                    新增
-                  </Button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      每行一个，也支持逗号或分号分隔
+                    </span>
+                    <Button size="sm" disabled={busy} onClick={() => void createReceivingCity()}>
+                      批量新增
+                    </Button>
+                  </div>
                 </div>
                 {receivingCities.length === 0 ? (
                   <p className="text-sm text-muted-foreground">还没有城市，先新增一个。</p>
