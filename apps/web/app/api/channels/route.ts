@@ -12,7 +12,12 @@ export const GET = handle(async (req) => {
     where: user
       ? {
           active: true,
-          OR: [{ submittedBy: user.id }, { priceLists: { some: { uploadedBy: user.id } } }],
+          // 自己录入的渠道、自己上传价格表的渠道，以及自己货代名下的渠道
+          OR: [
+            { submittedBy: user.id },
+            { priceLists: { some: { uploadedBy: user.id } } },
+            { forwarder: { submittedBy: user.id } },
+          ],
         }
       : { active: true },
     orderBy: [{ country: { nameCn: "asc" } }, { name: "asc" }],

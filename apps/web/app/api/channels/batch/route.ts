@@ -99,8 +99,8 @@ export const POST = handle(async (req) => {
         submittedBy: user.id,
         receivingCityId: city?.id ?? null,
         destinationPortId: port?.id ?? null,
-        // 卖家批量导入的渠道直接启用，便于筛选与发布时选用
-        active: user.role === "SELLER",
+        // 批量导入的渠道直接启用，便于筛选与发布时选用
+        active: true,
       },
     });
     created += 1;
