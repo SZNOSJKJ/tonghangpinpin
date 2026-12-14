@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { prisma } from "@core/db";
-import { handle, ok, parseJson, ApiError } from "@core/api";
+import { handle, ok, parseJson } from "@core/api";
 import { requireRole } from "@core/auth";
 
 const schema = z.object({
-  codes: z.array(z.string().trim().min(1)).min(1, "请至少填写一个仓库代码").max(200, "单次最多 200 个"),
+  codes: z.array(z.string().trim().min(1)).min(1, "请至少填写一个仓库代码").max(500, "单次最多 500 个"),
 });
 
 const CODE_PATTERN = /^[A-Z0-9-]+$/;
@@ -14,19 +14,16 @@ export const POST = handle(async (req) => {
   const body = schema.parse(await parseJson(req));
 
   const codes = Array.from(new Set(body.codes.map((code) => code.trim().toUpperCase()).filter(Boolean)));
+  // 格式不符的代码单独返回，不影响其余合法代码入库
   const invalid = codes.filter((code) => code.length < 2 || code.length > 40 || !CODE_PATTERN.test(code));
-  if (invalid.length > 0) {
-    throw new ApiError(422, "WAREHOUSE_CODE_INVALID", "仓库代码仅支持 2-40 位字母、数字和短横线", {
-      invalid,
-    });
-  }
+  const validCodes = codes.filter((code) => !invalid.includes(code));
 
   const existing = await prisma.warehouse.findMany({
-    where: { code: { in: codes } },
+    where: { code: { in: validCodes } },
     select: { code: true },
   });
   const existingCodes = new Set(existing.map((item) => item.code));
-  const toCreate = codes.filter((code) => !existingCodes.has(code));
+  const toCreate = validCodes.filter((code) => !existingCodes.has(code));
 
   if (toCreate.length > 0) {
     await prisma.warehouse.createMany({
@@ -35,7 +32,7 @@ export const POST = handle(async (req) => {
   }
 
   return ok(
-    { created: toCreate.length, skipped: Array.from(existingCodes), invalid: [] },
+    { created: toCreate.length, skipped: Array.from(existingCodes), invalid },
     { status: 201 },
   );
 });

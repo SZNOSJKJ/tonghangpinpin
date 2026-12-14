@@ -52,6 +52,11 @@ interface Port {
   nameEn: string;
   city: string | null;
 }
+interface ReceivingCity {
+  id: string;
+  name: string;
+  active: boolean;
+}
 
 export default function BaseDataPage() {
   const [tab, setTab] = useState("channels");
@@ -61,6 +66,8 @@ export default function BaseDataPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [ports, setPorts] = useState<Port[]>([]);
   const [portCityEdits, setPortCityEdits] = useState<Record<string, string>>({});
+  const [receivingCities, setReceivingCities] = useState<ReceivingCity[]>([]);
+  const [cityName, setCityName] = useState("");
   const [cityCount, setCityCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,20 +93,23 @@ export default function BaseDataPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [channelData, forwarderData, countryData, cities, warehouseData, portData] = await Promise.all([
-        apiFetch<Channel[]>("/api/channels"),
-        apiFetch<Forwarder[]>("/api/forwarders"),
-        apiFetch<Country[]>("/api/countries"),
-        apiFetch<unknown[]>("/api/cities?limit=200"),
-        apiFetch<Warehouse[]>("/api/warehouses?all=1"),
-        apiFetch<Port[]>("/api/ports"),
-      ]);
+      const [channelData, forwarderData, countryData, cities, warehouseData, portData, cityData] =
+        await Promise.all([
+          apiFetch<Channel[]>("/api/channels"),
+          apiFetch<Forwarder[]>("/api/forwarders"),
+          apiFetch<Country[]>("/api/countries"),
+          apiFetch<unknown[]>("/api/cities?limit=200"),
+          apiFetch<Warehouse[]>("/api/warehouses?all=1"),
+          apiFetch<Port[]>("/api/ports"),
+          apiFetch<ReceivingCity[]>("/api/receiving-cities?all=1"),
+        ]);
       setChannels(channelData);
       setForwarders(forwarderData);
       setCountries(countryData);
       setCityCount(cities.length);
       setWarehouses(warehouseData);
       setPorts(portData);
+      setReceivingCities(cityData);
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -181,22 +191,42 @@ export default function BaseDataPage() {
   }
 
   async function createWarehouse() {
+    const codes = warehouseForm.codes
+      .split(/[\s,，、;；]+/)
+      .map((code) => code.trim())
+      .filter(Boolean);
+    if (codes.length === 0) {
+      setError("请填写仓库代码");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const codes = warehouseForm.codes
-        .split(/[\s,，、;；]+/)
-        .map((code) => code.trim())
-        .filter(Boolean);
-      const result = await apiFetch<{ created: number; skipped: string[] }>("/api/warehouses/bulk", {
-        method: "POST",
-        body: JSON.stringify({ codes }),
-      });
-      setDialog(null);
-      setWarehouseForm({ codes: "" });
-      const skipped = result.skipped.length > 0 ? `，${result.skipped.length} 个已存在已跳过` : "";
-      setNotice(`已新增 ${result.created} 个仓库代码${skipped}`);
+      const result = await apiFetch<{ created: number; skipped: string[]; invalid?: string[] }>(
+        "/api/warehouses/bulk",
+        {
+          method: "POST",
+          body: JSON.stringify({ codes }),
+        },
+      );
+      const invalid = result.invalid ?? [];
+      const parts = [`已新增 ${result.created} 个仓库代码`];
+      if (result.skipped.length > 0) parts.push(`${result.skipped.length} 个已存在已跳过`);
+      if (invalid.length > 0) {
+        const preview = invalid.slice(0, 5).join("、") + (invalid.length > 5 ? " 等" : "");
+        parts.push(`${invalid.length} 个格式不符未创建（${preview}），仅支持 2-40 位字母、数字和短横线`);
+      }
+      const message = parts.join("；");
+      // 先刷新列表再提示：load() 成功时会清空 error，放在后面会被覆盖
       await load();
+      setDialog(null);
+      if (result.created === 0) {
+        // 全部未创建时用错误提示，避免被误认为成功
+        setError(message);
+      } else {
+        setWarehouseForm({ codes: "" });
+        setNotice(message);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -237,12 +267,47 @@ export default function BaseDataPage() {
     }
   }
 
+  async function createReceivingCity() {
+    const name = cityName.trim();
+    if (name.length < 2) {
+      setError("城市名称至少 2 个字");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch("/api/receiving-cities", { method: "POST", body: JSON.stringify({ name }) });
+      setCityName("");
+      setNotice("城市已新增，卖家可在渠道录入时选择");
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleReceivingCity(city: ReceivingCity) {
+    setError(null);
+    try {
+      await apiFetch(`/api/receiving-cities/${city.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !city.active }),
+      });
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   return (
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">基础数据</h1>
-          <p className="hint mt-1">国家与城市由平台一次性预置，卖家不可新增；渠道 divisor 只读自渠道配置</p>
+          <p className="hint mt-1">
+            国家与起运城市由平台一次性预置，卖家不可新增；货代收货城市由后台自行维护；渠道 divisor 只读自渠道配置
+          </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setDialog("forwarder")}>
@@ -469,6 +534,49 @@ export default function BaseDataPage() {
               <CardContent className="text-sm text-muted-foreground">
                 城市搜索接口 <code className="rounded bg-muted px-1">GET /api/cities</code> 支持中文 / 简称 / 拼音；
                 该接口仅开放 GET，卖家不可新增城市。
+              </CardContent>
+            </Card>
+            <Card className="md:col-span-2">
+              <CardHeader>
+                <CardTitle>货代收货城市（{receivingCities.length}）</CardTitle>
+                <CardDescription>
+                  由后台自行维护，卖家录入渠道时从这里选择；批量上传时按城市名称匹配
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex gap-2">
+                  <Input
+                    value={cityName}
+                    onChange={(event) => setCityName(event.target.value)}
+                    placeholder="如：义乌"
+                  />
+                  <Button size="sm" disabled={busy} onClick={() => void createReceivingCity()}>
+                    新增
+                  </Button>
+                </div>
+                {receivingCities.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">还没有城市，先新增一个。</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {receivingCities.map((city) => (
+                      <span
+                        key={city.id}
+                        className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs ${
+                          city.active ? "" : "opacity-60"
+                        }`}
+                      >
+                        {city.name}
+                        <button
+                          type="button"
+                          className="text-muted-foreground hover:text-foreground"
+                          onClick={() => void toggleReceivingCity(city)}
+                        >
+                          {city.active ? "停用" : "启用"}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
