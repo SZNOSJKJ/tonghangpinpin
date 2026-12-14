@@ -73,16 +73,64 @@
 }
 
 @layer components {
+  /* 客服小助手动效 */
+  .mascot-bob {
+    animation: mascot-bob 3.4s ease-in-out infinite;
+    transform-origin: 32px 52px;
+  }
+  .mascot-hand {
+    transform-box: fill-box;
+    transform-origin: 0% 100%;
+    animation: mascot-wave 2.6s ease-in-out infinite;
+  }
+
   .page-shell {
-    @apply container py-6 sm:py-8;
+    @apply container py-8 sm:py-10;
+  }
+  /* 页面顶部：标题 + 说明 + 右侧操作，统一纵向节奏 */
+  .page-head {
+    @apply flex flex-wrap items-start justify-between gap-4;
+  }
+  .eyebrow {
+    @apply text-xs font-medium uppercase tracking-wider text-muted-foreground;
   }
   .section-title {
     @apply text-lg font-semibold tracking-tight;
+  }
+  .card-lift {
+    @apply transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card-hover;
   }
   .hint {
     @apply text-xs leading-relaxed text-muted-foreground;
   }
   .data-empty {
     @apply rounded-xl border border-dashed bg-card/60 p-10 text-center text-sm text-muted-foreground;
+  }
+}
+
+@keyframes mascot-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes mascot-wave {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-bob,
+  .mascot-hand {
+    animation: none;
   }
 }

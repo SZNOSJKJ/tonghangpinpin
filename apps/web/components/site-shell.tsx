@@ -48,10 +48,10 @@ function Brand() {
       <Image
         src={brand.logoFull}
         alt={brand.name}
-        width={1536}
-        height={1536}
+        width={1039}
+        height={916}
         priority
-        className="h-9 w-auto shrink-0 object-contain sm:h-11"
+        className="h-8 w-auto shrink-0 object-contain sm:h-9"
       />
       {brand.name}
     </Link>
@@ -71,17 +71,17 @@ export function SiteShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-md">
-        <div className="container flex h-[68px] items-center gap-5">
+        <div className="container flex h-16 items-center gap-3">
           <Brand />
 
           {authenticated ? (
-            <nav className="hidden items-center gap-0.5 md:flex">
+            <nav className="ml-2 hidden items-center gap-0.5 md:flex">
               {nav.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] transition-colors",
+                    "whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] transition-colors",
                     isActive(item)
                       ? "bg-primary/10 font-medium text-primary"
                       : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
@@ -93,18 +93,26 @@ export function SiteShell({ children }: { children: ReactNode }) {
             </nav>
           ) : null}
 
-          <div className="ml-auto flex items-center gap-3 text-sm">
+          <div className="ml-auto flex items-center gap-2.5 text-sm">
             {authenticated ? (
               <>
-                <div className="hidden text-right sm:block">
-                  <p className="text-xs leading-snug text-muted-foreground">
-                    {session.user.email}
-                    {role ? ` · ${roleLabel}` : ""}
-                  </p>
-                  {role === "SELLER" && !session.user.verified ? (
-                    <p className="text-xs text-amber-600">未认证，仅可浏览</p>
-                  ) : null}
+                <div className="hidden items-center gap-2.5 rounded-full border border-border/70 bg-card py-1 pl-1 pr-3 sm:flex">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                    {(session.user.company || session.user.email || "账").slice(0, 1)}
+                  </span>
+                  <span className="leading-tight">
+                    <span className="block text-xs text-foreground">
+                      {session.user.email || session.user.company || "我的账号"}
+                    </span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      {roleLabel}
+                      {role === "SELLER" && !session.user.verified ? " · 未认证" : ""}
+                    </span>
+                  </span>
                 </div>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link href="/account">账号安全</Link>
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => signOut({ callbackUrl: "/login" })}>
                   退出
                 </Button>

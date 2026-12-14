@@ -5,7 +5,7 @@
 export const brand = {
   name: process.env.NEXT_PUBLIC_BRAND_NAME ?? "同行拼PIN",
   shortName: process.env.NEXT_PUBLIC_BRAND_SHORT_NAME ?? "同行拼PIN",
-  logoFull: process.env.NEXT_PUBLIC_BRAND_LOGO_FULL ?? "/brand/logo.png",
+  logoFull: process.env.NEXT_PUBLIC_BRAND_LOGO_FULL ?? "/brand/logo-mark.png",
   description:
     process.env.NEXT_PUBLIC_BRAND_DESCRIPTION ??
     "跨境物流拼单平台：同渠道同目的国同起运城市拼单，按合并计费重节约运费。",
