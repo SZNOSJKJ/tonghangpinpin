@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
 import { Select, Alert, Empty, Spinner, Dialog } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
+import { Combobox } from "@/components/ui/combobox";
 
 interface MarketItem {
   id: string;
@@ -309,134 +310,109 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
             label={usSameCity ? "我的货件（用于估算节省）" : "我的货件（用于估算节约）"}
             className="lg:col-span-2"
           >
-            <Select
+            <Combobox
               value={filters.myShipmentId}
-              onChange={(event) => setFilters((prev) => ({ ...prev, myShipmentId: event.target.value }))}
-            >
-              <option value="">不选择（仅浏览）</option>
-              {myShipments.map((shipment) => (
-                <option key={shipment.id} value={shipment.id}>
-                  {shipment.productName} · {shipment.originCity.nameCn} → {shipment.country.nameCn} ·{" "}
-                  {shipment.channel.name}
-                </option>
-              ))}
-            </Select>
+              onChange={(next) => setFilters((prev) => ({ ...prev, myShipmentId: next }))}
+              emptyLabel="不选择（仅浏览）"
+              options={myShipments.map((shipment) => ({
+                value: shipment.id,
+                label: `${shipment.productName} · ${shipment.originCity.nameCn} → ${shipment.country.nameCn} · ${shipment.channel.name}`,
+              }))}
+            />
           </Field>
           {!usSameCity ? (
             <Field label={amazonFast || expressFirstLeg ? "国家" : "目的国"}>
-              <Select
+              <Combobox
                 value={filters.countryId}
-                onChange={(event) =>
+                onChange={(next) =>
                   setFilters((prev) => ({
                     ...prev,
-                    countryId: event.target.value,
+                    countryId: next,
                     city: "",
                     portId: "",
                   }))
                 }
-              >
-                <option value="">全部</option>
-                {countries.map((country) => (
-                  <option key={country.id} value={country.id}>
-                    {country.nameCn}
-                  </option>
-                ))}
-              </Select>
+                options={countries.map((country) => ({
+                  value: country.id,
+                  label: country.nameCn,
+                }))}
+              />
             </Field>
           ) : null}
           {!expressFirstLeg ? (
             <Field label={amazonFast ? "代理" : "货代"}>
-              <Select
+              <Combobox
                 value={filters.forwarderId}
-                onChange={(event) =>
-                  setFilters((prev) => ({ ...prev, forwarderId: event.target.value, channelId: "" }))
+                onChange={(next) =>
+                  setFilters((prev) => ({ ...prev, forwarderId: next, channelId: "" }))
                 }
-              >
-                <option value="">全部</option>
-                {forwarders.map((forwarder) => (
-                  <option key={forwarder.id} value={forwarder.id}>
-                    {forwarder.name}
-                  </option>
-                ))}
-              </Select>
+                options={forwarders.map((forwarder) => ({
+                  value: forwarder.id,
+                  label: forwarder.name,
+                }))}
+              />
             </Field>
           ) : null}
           <Field label="渠道">
-            <Select
+            <Combobox
               value={filters.channelId}
-              onChange={(event) => setFilters((prev) => ({ ...prev, channelId: event.target.value }))}
-            >
-              <option value="">全部</option>
-              {channels
+              onChange={(next) => setFilters((prev) => ({ ...prev, channelId: next }))}
+              options={channels
                 .filter((channel) => !filters.forwarderId || channel.forwarderId === filters.forwarderId)
                 .filter((channel) => !filters.countryId || channel.countryId === filters.countryId)
-                .map((channel) => (
-                  <option key={channel.id} value={channel.id}>
-                    {channel.name}
-                  </option>
-                ))}
-            </Select>
+                .map((channel) => ({
+                  value: channel.id,
+                  label: channel.name,
+                }))}
+            />
           </Field>
           {!amazonFast && !expressFirstLeg ? (
             <Field label="货代收货城市">
-              <Select
+              <Combobox
                 value={filters.originCityId}
-                onChange={(event) => setFilters((prev) => ({ ...prev, originCityId: event.target.value }))}
-              >
-                <option value="">全部</option>
-                {originCities.map((city) => (
-                  <option key={city.id} value={city.id}>
-                    {city.province} · {city.nameCn}
-                  </option>
-                ))}
-              </Select>
+                onChange={(next) => setFilters((prev) => ({ ...prev, originCityId: next }))}
+                options={originCities.map((city) => ({
+                  value: city.id,
+                  label: `${city.province} · ${city.nameCn}`,
+                  keywords: city.nameCn,
+                }))}
+              />
             </Field>
           ) : null}
           {usSameCity ? (
             <Field label="目的地城市">
-              <Select
+              <Combobox
                 value={filters.city}
-                onChange={(event) => setFilters((prev) => ({ ...prev, city: event.target.value }))}
-              >
-                <option value="">全部</option>
-                {destinationCities.map((city) => (
-                  <option key={city} value={city}>
-                    {city}
-                  </option>
-                ))}
-              </Select>
+                onChange={(next) => setFilters((prev) => ({ ...prev, city: next }))}
+                options={destinationCities.map((city) => ({ value: city, label: city }))}
+              />
             </Field>
           ) : null}
           {standard ? (
             <Field label="目的地港口">
-              <Select
+              <Combobox
                 value={filters.portId}
-                onChange={(event) => setFilters((prev) => ({ ...prev, portId: event.target.value }))}
-              >
-                <option value="">全部</option>
-                {visiblePorts.map((port) => (
-                  <option key={port.id} value={port.id}>
-                    {filters.countryId
-                      ? `${port.nameCn}（${port.code}）`
-                      : `${port.countryName} · ${port.nameCn}（${port.code}）`}
-                  </option>
-                ))}
-              </Select>
+                onChange={(next) => setFilters((prev) => ({ ...prev, portId: next }))}
+                options={visiblePorts.map((port) => ({
+                  value: port.id,
+                  label: filters.countryId
+                    ? `${port.nameCn}（${port.code}）`
+                    : `${port.countryName} · ${port.nameCn}（${port.code}）`,
+                  keywords: port.code,
+                }))}
+              />
             </Field>
           ) : null}
           {!usSameCity && !expressFirstLeg ? (
             <Field label={amazonFast ? "亚马逊仓库代码" : "目的地仓库代码"}>
-              <Select
+              <Combobox
                 value={filters.warehouseId}
-                onChange={(event) => setFilters((prev) => ({ ...prev, warehouseId: event.target.value }))}
-              >
-                <option value="">全部</option>
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.code}
-                  </option>
-                ))}
-              </Select>
+                onChange={(next) => setFilters((prev) => ({ ...prev, warehouseId: next }))}
+                options={warehouses.map((warehouse) => ({
+                  value: warehouse.id,
+                  label: warehouse.code,
+                }))}
+              />
             </Field>
           ) : null}
           <Field label="距离截单时间">
