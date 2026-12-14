@@ -57,6 +57,10 @@ interface Channel {
   forwarderId: string;
   forwarderName: string;
 }
+interface ForwarderOption {
+  id: string;
+  name: string;
+}
 interface Port {
   id: string;
   countryId: string;
@@ -86,6 +90,18 @@ interface MyShipment {
   originCity: { nameCn: string };
 }
 
+const EMPTY_FILTERS = {
+  myShipmentId: "",
+  countryId: "",
+  forwarderId: "",
+  channelId: "",
+  warehouseId: "",
+  originCityId: "",
+  city: "",
+  portId: "",
+  deadlineWithinDays: "",
+};
+
 export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMAZON_FAST" | "EXPRESS_FIRST_LEG" }) {
   const usSameCity = mode === "US_SAME_CITY";
   const amazonFast = mode === "AMAZON_FAST";
@@ -99,30 +115,15 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
   const [originCities, setOriginCities] = useState<OriginCity[]>([]);
   const [destinationCities, setDestinationCities] = useState<string[]>([]);
   const [myShipments, setMyShipments] = useState<MyShipment[]>([]);
+  const [forwarders, setForwarders] = useState<ForwarderOption[]>([]);
 
-  const [filters, setFilters] = useState({
-    myShipmentId: "",
-    countryId: "",
-    forwarderId: "",
-    channelId: "",
-    warehouseId: "",
-    originCityId: "",
-    city: "",
-    portId: "",
-    deadlineWithinDays: "",
-  });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [applying, setApplying] = useState<MarketItem | null>(null);
   const [applyNote, setApplyNote] = useState<string | null>(null);
   const [applyBusy, setApplyBusy] = useState(false);
-
-  const forwarders = useMemo(() => {
-    const map = new Map<string, string>();
-    channels.forEach((channel) => map.set(channel.forwarderId, channel.forwarderName));
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [channels]);
 
   const visiblePorts = useMemo(
     () =>
@@ -134,11 +135,12 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
     [ports, filters.countryId, filters.city],
   );
 
-  const search = useCallback(async () => {
+  const search = useCallback(async (override?: typeof filters) => {
     setLoading(true);
     try {
+      const source = override ?? filters;
       const params = new URLSearchParams();
-      Object.entries(filters).forEach(([key, value]) => {
+      Object.entries(source).forEach(([key, value]) => {
         if (value) params.set(key, value);
       });
       params.set("pageSize", "24");
@@ -152,10 +154,17 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
     }
   }, [filters, mode]);
 
+  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+
+  function resetFilters() {
+    setFilters(EMPTY_FILTERS);
+    void search(EMPTY_FILTERS);
+  }
+
   useEffect(() => {
     void (async () => {
       try {
-        const [countryData, channelData, shipmentData, portData, warehouseData, cityData, destinationData] =
+        const [countryData, channelData, shipmentData, portData, warehouseData, cityData, destinationData, forwarderData] =
           await Promise.all([
             apiFetch<Country[]>("/api/countries"),
             apiFetch<Channel[]>("/api/channels"),
@@ -166,6 +175,8 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
             usSameCity
               ? apiFetch<string[]>("/api/market/destination-cities")
               : Promise.resolve<string[]>([]),
+            // 卖家只会拿到自己添加的货代，代理下拉据此过滤
+            apiFetch<ForwarderOption[]>("/api/forwarders"),
           ]);
         setCountries(countryData);
         setChannels(channelData);
@@ -174,14 +185,17 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
         setWarehouses(warehouseData);
         setOriginCities(cityData);
         setDestinationCities(destinationData);
+        setForwarders(forwarderData);
       } catch (err) {
         setError(errorMessage(err));
       }
     })();
   }, [usSameCity]);
 
+  // 输入即筛：条件变化后短暂防抖再请求，避免连续调整时刷多次
   useEffect(() => {
-    void search();
+    const timer = setTimeout(() => void search(), 250);
+    return () => clearTimeout(timer);
   }, [search]);
 
   async function apply() {
@@ -231,14 +245,34 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">筛选条件</CardTitle>
-        </CardHeader>
-        <CardContent
+      <div className="rounded-xl border bg-card p-4 shadow-card sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">筛选条件</span>
+            {activeFilterCount ? (
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                {activeFilterCount} 项生效
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              调整条件后自动更新
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!activeFilterCount || loading}
+              onClick={resetFilters}
+            >
+              重置
+            </Button>
+          </div>
+        </div>
+        <div
           className={cn(
-            "grid gap-3 sm:grid-cols-2",
-            usSameCity ? "lg:grid-cols-4" : "lg:grid-cols-6",
+            "mt-4 grid gap-x-3 gap-y-3 sm:grid-cols-2",
+            usSameCity ? "lg:grid-cols-4" : "lg:grid-cols-4 xl:grid-cols-6",
           )}
         >
           <Field
@@ -386,13 +420,8 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
               <option value="14">14 天内截单</option>
             </Select>
           </Field>
-          <div className="flex items-end">
-            <Button className="w-full" onClick={() => void search()}>
-              搜索
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {loading ? (
         <div className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
