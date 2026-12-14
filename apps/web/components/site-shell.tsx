@@ -74,25 +74,6 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <div className="container flex h-16 items-center gap-3">
           <Brand />
 
-          {authenticated ? (
-            <nav className="ml-2 hidden items-center gap-0.5 md:flex">
-              {nav.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] transition-colors",
-                    isActive(item)
-                      ? "bg-primary/10 font-medium text-primary"
-                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-          ) : null}
-
           <div className="ml-auto flex items-center gap-2.5 text-sm">
             {authenticated ? (
               <>
@@ -131,25 +112,27 @@ export function SiteShell({ children }: { children: ReactNode }) {
         </div>
 
         {authenticated ? (
-          <nav className="flex gap-1 overflow-x-auto border-t px-4 py-2 md:hidden">
-            {nav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "whitespace-nowrap rounded-lg px-2.5 py-1 text-xs transition-colors",
-                  isActive(item)
-                    ? "bg-primary/10 font-medium text-primary"
-                    : "text-muted-foreground hover:bg-muted/70",
-                )}
-              >
-                {item.label}
-              </Link>
-            ))}
+          <nav className="border-t">
+            <div className="container flex items-center gap-0.5 overflow-x-auto py-2">
+              {nav.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] transition-colors",
+                    isActive(item)
+                      ? "bg-primary/10 font-medium text-primary"
+                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
           </nav>
         ) : null}
       </header>
-      <main className="min-h-[calc(100vh-3.5rem)]">{children}</main>
+      <main className="min-h-[calc(100vh-7rem)]">{children}</main>
     </div>
   );
 }
