@@ -30,6 +30,7 @@ export interface MarketSearchParams {
 const shipmentInclude = {
   channel: { include: { forwarder: true, country: true } },
   originCity: true,
+  receivingCity: true,
   port: true,
   warehouse: true,
 } as const;
@@ -53,7 +54,6 @@ export async function searchMarket(params: MarketSearchParams) {
 
   const channelWhere: Prisma.ChannelWhereInput = { active: true };
   if (params.forwarderId) channelWhere.forwarderId = params.forwarderId;
-  if (params.receivingCityId) channelWhere.receivingCityId = params.receivingCityId;
   if (usSameCity) channelWhere.country = { code: "US" };
 
   const candidates = await prisma.shipment.findMany({
@@ -64,12 +64,22 @@ export async function searchMarket(params: MarketSearchParams) {
       channel: channelWhere,
       ...(params.countryId ? { countryId: params.countryId } : {}),
       ...(params.originCityId ? { originCityId: params.originCityId } : {}),
+      ...(params.receivingCityId ? { receivingCityId: params.receivingCityId } : {}),
       ...(params.channelId ? { channelId: params.channelId } : {}),
       ...(params.warehouseId ? { warehouseId: params.warehouseId } : {}),
       ...(params.portId ? { portId: params.portId } : {}),
-      // 目的地城市：兼容中文城市名与港口英文名（后台字典按英文维护）
+      // 目的地城市：优先按货件填报值匹配，兼容旧数据回落到港口城市/英文名
       ...(params.city
-        ? { port: { OR: [{ city: params.city }, { nameEn: { equals: params.city, mode: "insensitive" } }] } }
+        ? {
+            AND: [
+              {
+                OR: [
+                  { destinationCity: params.city },
+                  { port: { OR: [{ city: params.city }, { nameEn: { equals: params.city, mode: "insensitive" } }] } },
+                ],
+              },
+            ],
+          }
         : {}),
       ...(params.departFrom ? { departDate: { gte: params.departFrom } } : {}),
       ...(params.departTo ? { departDate: { lte: params.departTo } } : {}),
@@ -86,6 +96,7 @@ export async function searchMarket(params: MarketSearchParams) {
             OR: [
               { channel: { name: { contains: keyword } } },
               { channel: { forwarder: { name: { contains: keyword } } } },
+              { receivingCity: { name: { contains: keyword } } },
               { originCity: { nameCn: { contains: keyword } } },
               { channel: { country: { nameCn: { contains: keyword } } } },
             ],
@@ -93,7 +104,7 @@ export async function searchMarket(params: MarketSearchParams) {
         : {}),
     },
     include: shipmentInclude,
-    orderBy: { departDate: "asc" },
+    orderBy: { departDate: { sort: "asc", nulls: "last" } },
     take: 300,
   });
 
@@ -104,7 +115,7 @@ export async function searchMarket(params: MarketSearchParams) {
       forwarderId: target.channel.forwarderId,
       forwarderName: target.channel.forwarder.name,
       countryName: target.channel.country.nameCn,
-      originCityLabel: `${target.originCity.province} · ${target.originCity.nameCn}`,
+      receivingCityLabel: target.receivingCity?.name ?? target.originCity?.nameCn ?? "未填写",
       warehouseCode: target.warehouse.code,
       cargoType:
         (Number(target.volumeWeightKg) > Number(target.grossWeightKg) ? "BULKY" : "HEAVY") as
@@ -124,14 +135,19 @@ export async function searchMarket(params: MarketSearchParams) {
 
     if (!myShipment) return { ...meta, shipment: target };
 
+    // 目的地城市：新货件按填报值，旧货件回落到港口城市
+    const destinationCity = (shipment: {
+      destinationCity: string | null;
+      port: { city: string | null };
+    }) => shipment.destinationCity ?? shipment.port.city ?? null;
     const sameLane = usSameCity
       ? myShipment.channel.forwarderId === target.channel.forwarderId &&
         myShipment.channelId === target.channelId &&
         myShipment.countryId === target.countryId &&
-        myShipment.originCityId === target.originCityId &&
+        myShipment.receivingCityId === target.receivingCityId &&
         myShipment.channel.country.code === "US" &&
-        Boolean(myShipment.port.city) &&
-        myShipment.port.city === target.port.city
+        destinationCity(myShipment) !== null &&
+        destinationCity(myShipment) === destinationCity(target)
       : amazonFast
         ? myShipment.channelId === target.channelId &&
           myShipment.countryId === target.countryId &&
@@ -141,17 +157,17 @@ export async function searchMarket(params: MarketSearchParams) {
             myShipment.countryId === target.countryId
           : myShipment.channelId === target.channelId &&
             myShipment.countryId === target.countryId &&
-            myShipment.originCityId === target.originCityId &&
+            myShipment.receivingCityId === target.receivingCityId &&
             myShipment.portId === target.portId;
 
     if (!sameLane) {
       meta.estimateReason = usSameCity
-        ? "仅同货代、同渠道、同起运城市、同目的地城市可拼单"
+        ? "仅同货代、同渠道、同货代收货城市、同目的地城市可拼单"
         : amazonFast
           ? "仅同渠道、同目的国、同亚马逊仓库代码可拼单"
           : expressFirstLeg
             ? "仅同渠道、同目的国可拼单"
-            : "仅同渠道、同目的国、同起运城市、同目的港可拼单";
+            : "仅同渠道、同目的国、同货代收货城市、同目的地港口可拼单";
       return { ...meta, shipment: target };
     }
 
@@ -161,18 +177,14 @@ export async function searchMarket(params: MarketSearchParams) {
       const divisor = myShipment.channel.divisor;
       const mine = calcChargeable({
         pieces: myShipment.pieces,
-        lengthCm: myShipment.lengthCm,
-        widthCm: myShipment.widthCm,
-        heightCm: myShipment.heightCm,
         grossWeightKg: myShipment.grossWeightKg,
+        volumeWeightKg: myShipment.volumeWeightKg,
         divisor,
       });
       const theirs = calcChargeable({
         pieces: target.pieces,
-        lengthCm: target.lengthCm,
-        widthCm: target.widthCm,
-        heightCm: target.heightCm,
         grossWeightKg: target.grossWeightKg,
+        volumeWeightKg: target.volumeWeightKg,
         divisor,
       });
       const combined = Math.max(
@@ -188,19 +200,15 @@ export async function searchMarket(params: MarketSearchParams) {
         [
           {
             pieces: myShipment.pieces,
-            lengthCm: myShipment.lengthCm,
-            widthCm: myShipment.widthCm,
-            heightCm: myShipment.heightCm,
             grossWeightKg: myShipment.grossWeightKg,
+            volumeWeightKg: myShipment.volumeWeightKg,
             originalFreight: myShipment.originalFreight,
             divisor,
           },
           {
             pieces: target.pieces,
-            lengthCm: target.lengthCm,
-            widthCm: target.widthCm,
-            heightCm: target.heightCm,
             grossWeightKg: target.grossWeightKg,
+            volumeWeightKg: target.volumeWeightKg,
             originalFreight: target.originalFreight,
             divisor,
           },
@@ -234,7 +242,7 @@ export async function searchMarket(params: MarketSearchParams) {
     const aSaving = a.estimate ? Number(a.estimate.savingTotal) : -1;
     const bSaving = b.estimate ? Number(b.estimate.savingTotal) : -1;
     if (aSaving !== bSaving) return bSaving - aSaving;
-    return a.shipment.departDate.getTime() - b.shipment.departDate.getTime();
+    return (a.shipment.departDate?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.shipment.departDate?.getTime() ?? Number.MAX_SAFE_INTEGER);
   });
 
   const visibleItems =
@@ -259,7 +267,7 @@ export async function searchMarket(params: MarketSearchParams) {
         forwarderId: item.forwarderId,
         forwarderName: item.forwarderName,
         countryName: item.countryName,
-        originCityLabel: item.originCityLabel,
+        receivingCityLabel: item.receivingCityLabel,
         warehouseCode: item.warehouseCode,
         cargoType: item.cargoType,
         estimate: item.estimate,

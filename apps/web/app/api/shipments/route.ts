@@ -16,6 +16,7 @@ export const GET = handle(async (req) => {
     orderBy: { createdAt: "desc" },
     include: {
       channel: { include: { forwarder: true, country: true } },
+      receivingCity: true,
       originCity: true,
       warehouse: true,
       port: true,
@@ -35,23 +36,19 @@ export const GET = handle(async (req) => {
       id: shipment.id,
       productName: shipment.productName,
       pieces: shipment.pieces,
-      lengthCm: shipment.lengthCm.toFixed(2),
-      widthCm: shipment.widthCm.toFixed(2),
-      heightCm: shipment.heightCm.toFixed(2),
       grossWeightKg: shipment.grossWeightKg.toFixed(2),
       volumeWeightKg: shipment.volumeWeightKg.toFixed(2),
       chargeableKg: shipment.chargeableKg.toFixed(2),
       originalFreight: shipment.originalFreight.toFixed(2),
       declaredValue: shipment.declaredValue?.toFixed(2) ?? null,
       status: shipment.status,
-      departDate: shipment.departDate.toISOString(),
+      departDate: shipment.departDate?.toISOString() ?? null,
       deadline: shipment.deadline?.toISOString() ?? null,
       createdAt: shipment.createdAt.toISOString(),
-      originCity: {
-        id: shipment.originCity.id,
-        nameCn: shipment.originCity.nameCn,
-        province: shipment.originCity.province,
-      },
+      receivingCity: shipment.receivingCity
+        ? { id: shipment.receivingCity.id, name: shipment.receivingCity.name }
+        : null,
+      destinationCity: shipment.destinationCity,
       warehouseCode: shipment.warehouse.code,
       warehouse: {
         id: shipment.warehouse.id,

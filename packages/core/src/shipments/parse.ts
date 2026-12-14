@@ -1,8 +1,17 @@
 import { normalizeText } from "../sensitive";
 
 export interface ShipmentParseContext {
-  cities: { id: string; nameCn: string; shortName: string; province: string; pinyin: string }[];
-  channels: { id: string; name: string; countryId: string; countryName: string; forwarderName: string }[];
+  forwarders: { id: string; name: string }[];
+  channels: {
+    id: string;
+    name: string;
+    countryId: string;
+    countryName: string;
+    forwarderId: string;
+    forwarderName: string;
+  }[];
+  receivingCities: { id: string; name: string }[];
+  destinationCities: { id: string; name: string }[];
   ports: { id: string; countryId: string; code: string; nameCn: string; nameEn: string }[];
   warehouses: { id: string; code: string; name: string }[];
 }
@@ -10,21 +19,20 @@ export interface ShipmentParseContext {
 export interface ShipmentRecognizedFields {
   productName: string | null;
   pieces: number | null;
-  lengthCm: number | null;
-  widthCm: number | null;
-  heightCm: number | null;
   grossWeightKg: number | null;
+  volumeWeightKg: number | null;
   originalFreight: number | null;
   declaredValue: number | null;
-  departDate: string | null;
-  deadline: string | null;
+  deadlineDays: number | null;
 }
 
 export interface ShipmentRecognizedMatches {
-  originCity: { id: string; nameCn: string; province: string } | null;
+  forwarder: { id: string; name: string } | null;
   channel: { id: string; name: string; countryId: string } | null;
-  warehouse: { id: string; code: string } | null;
+  receivingCity: { id: string; name: string } | null;
   port: { id: string; code: string; nameCn: string; countryId: string } | null;
+  warehouse: { id: string; code: string } | null;
+  destinationCity: { id: string; name: string } | null;
 }
 
 export interface ShipmentRecognitionResult {
@@ -37,9 +45,11 @@ export interface ShipmentRecognitionResult {
   warnings: string[];
   /** 从文件中读到的原始文本，便于人工核对 */
   rawTexts: {
-    originCity: string | null;
+    forwarder: string | null;
     channel: string | null;
     country: string | null;
+    receivingCity: string | null;
+    destinationCity: string | null;
     warehouse: string | null;
     port: string | null;
   };
@@ -49,61 +59,52 @@ type ColumnKind =
   | "productName"
   | "pieces"
   | "grossWeightKg"
-  | "dimensions"
-  | "lengthCm"
-  | "widthCm"
-  | "heightCm"
+  | "volumeWeightKg"
   | "originalFreight"
   | "declaredValue"
-  | "departDate"
-  | "deadline"
-  | "originCity"
+  | "deadlineDays"
+  | "forwarder"
   | "channel"
   | "country"
+  | "receivingCity"
+  | "destinationCity"
   | "warehouse"
   | "port";
 
 const FIELD_LABELS: Record<keyof ShipmentRecognizedFields, string> = {
   productName: "品名",
   pieces: "件数",
-  lengthCm: "长",
-  widthCm: "宽",
-  heightCm: "高",
-  grossWeightKg: "毛重",
-  originalFreight: "原运费",
+  grossWeightKg: "实重",
+  volumeWeightKg: "体积重",
+  originalFreight: "原发货成本",
   declaredValue: "申报货值",
-  departDate: "计划发运日期",
-  deadline: "最晚派送日期",
+  deadlineDays: "离截单时间",
 };
 
 const REQUIRED_FIELDS: (keyof ShipmentRecognizedFields)[] = [
   "productName",
   "pieces",
-  "lengthCm",
-  "widthCm",
-  "heightCm",
   "grossWeightKg",
+  "volumeWeightKg",
   "originalFreight",
-  "departDate",
+  "deadlineDays",
 ];
 
 const COLUMN_RULES: { kind: ColumnKind; test: RegExp }[] = [
   { kind: "productName", test: /品名|货物名称|商品名称|产品名称|product\s*name|description|goods/i },
   { kind: "pieces", test: /件数|箱数|总箱数|总件数|pieces|cartons?|ctns?|pcs|qty|quantity/i },
+  { kind: "volumeWeightKg", test: /体积重|体积重量|volumetric|volume\s*weight/i },
   { kind: "grossWeightKg", test: /毛重|总毛重|整票实重|实重|gross|g\.?\s*w\.?/i },
-  { kind: "dimensions", test: /尺寸|长宽高|dimension|size|规格/i },
-  { kind: "lengthCm", test: /^长(?:度)?(?:[（(]?cm[)）]?)?$/i },
-  { kind: "widthCm", test: /^宽(?:度)?(?:[（(]?cm[)）]?)?$/i },
-  { kind: "heightCm", test: /^高(?:度)?(?:[（(]?cm[)）]?)?$/i },
-  { kind: "originalFreight", test: /原运费|运费|freight|shipping\s*cost/i },
+  { kind: "originalFreight", test: /原发货成本|发货成本|原运费|运费|freight|shipping\s*cost/i },
   { kind: "declaredValue", test: /申报货值|货值|declared|invoice\s*value/i },
-  { kind: "departDate", test: /发运日期|出运日期|计划发运|预计出运|depart|etd/i },
-  { kind: "deadline", test: /最晚派送|截止|deadline|latest/i },
-  { kind: "originCity", test: /起运城市|起运地|发货地|发货城市|origin/i },
-  { kind: "channel", test: /货代渠道|渠道|channel/i },
-  { kind: "country", test: /目的国|国家|country/i },
+  { kind: "deadlineDays", test: /离截单时间|离截单|截单时间|截单天数|deadline/i },
+  { kind: "receivingCity", test: /货代收货城市|收货城市|收货地|receiving/i },
+  { kind: "destinationCity", test: /目的地城市|目的城市|destination\s*city/i },
   { kind: "warehouse", test: /仓库|warehouse/i },
-  { kind: "port", test: /目的港|港口|port/i },
+  { kind: "port", test: /目的地港口|目的港|港口|port/i },
+  { kind: "channel", test: /货代渠道|渠道|channel/i },
+  { kind: "forwarder", test: /代理|货代|forwarder/i },
+  { kind: "country", test: /目的国|国家|country/i },
 ];
 
 /** 表头/标签专用：去掉空格与冒号后再匹配 */
@@ -152,31 +153,34 @@ function splitCells(line: string): string[] {
   return cells;
 }
 
-// 用于拆分「一行内多个 标签:值」的 OCR 结果（如：起运城市:深圳目的港:洛杉矶）
+// 用于拆分「一行内多个 标签:值」的 OCR 结果（如：代理:飞瑞 渠道:美国空派）
 const LABEL_TOKENS = [
-  "起运城市",
-  "发货城市",
-  "起运地",
-  "发货地",
+  "货代收货城市",
+  "目的地仓库代码",
+  "目的地城市",
+  "目的地港口",
+  "离截单时间",
+  "原发货成本",
+  "收货城市",
+  "目的地仓库",
+  "截单时间",
   "货代渠道",
-  "渠道",
-  "目的国",
-  "目的港",
   "仓库代码",
-  "仓库",
-  "计划发运日期",
-  "预计出运日期",
-  "发运日期",
-  "出运日期",
-  "最晚派送日期",
-  "最晚派送",
-  "截止日期",
   "申报货值",
+  "发货成本",
   "原运费",
-  "运费",
+  "体积重量",
   "货物名称",
   "商品名称",
   "产品名称",
+  "体积重",
+  "目的港",
+  "目的国",
+  "代理",
+  "货代",
+  "渠道",
+  "仓库",
+  "运费",
   "品名",
   "总件数",
   "总箱数",
@@ -184,9 +188,7 @@ const LABEL_TOKENS = [
   "箱数",
   "总毛重",
   "毛重",
-  "外箱尺寸",
-  "长宽高",
-  "尺寸",
+  "实重",
 ].sort((a, b) => b.length - a.length);
 
 function parseInlinePairs(line: string): { kind: ColumnKind; value: string }[] {
@@ -226,22 +228,18 @@ function parseInlinePairs(line: string): { kind: ColumnKind; value: string }[] {
 const INLINE_RULES: { kind: ColumnKind; pattern: RegExp }[] = [
   { kind: "pieces", pattern: /(?:件数|总件数|箱数|pieces|cartons?|ctns?|pcs)[^\d\n]{0,6}(\d{1,4})/i },
   {
+    kind: "volumeWeightKg",
+    pattern: /(?:体积重|体积重量|volumetric\s*weight|volume\s*weight)[^\d\n]{0,6}([\d.,]+)\s*(?:kg|公斤|千克)?/i,
+  },
+  {
     kind: "grossWeightKg",
     pattern: /(?:毛重|总毛重|整票实重|实重|gross\s*weight|g\.?\s*w\.?)[^\d\n]{0,6}([\d.,]+)\s*(?:kg|公斤|千克)?/i,
   },
-  {
-    kind: "dimensions",
-    pattern: /(?:尺寸|外箱尺寸|长宽高|dimensions?|size)[^\d\n]{0,6}(\d+(?:\.\d+)?\s*[x×*]\s*\d+(?:\.\d+)?\s*[x×*]\s*\d+(?:\.\d+)?)/i,
-  },
-  { kind: "originalFreight", pattern: /(?:原运费|运费|freight)[^\d\n]{0,6}([\d.,]+)/i },
+  { kind: "originalFreight", pattern: /(?:原发货成本|发货成本|原运费|运费|freight)[^\d\n]{0,6}([\d.,]+)/i },
   { kind: "declaredValue", pattern: /(?:申报货值|货值|declared\s*value)[^\d\n]{0,6}([\d.,]+)/i },
   {
-    kind: "departDate",
-    pattern: /(?:计划发运日期|发运日期|出运日期|预计出运(?:日期)?|depart(?:ure)?\s*date|etd)[^\d\n]{0,6}(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/i,
-  },
-  {
-    kind: "deadline",
-    pattern: /(?:最晚派送日期|最晚派送|截止日期|deadline)[^\d\n]{0,6}(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})/i,
+    kind: "deadlineDays",
+    pattern: /(?:离截单时间|离截单|截单时间|截单天数|deadline)[^\d\n]{0,6}(\d{1,3})/i,
   },
 ];
 
@@ -334,21 +332,6 @@ function parseNumber(raw: string | undefined, options?: { integer?: boolean; max
   return value;
 }
 
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function parseDateString(raw: string | undefined): string | null {
-  if (!raw) return null;
-  const hit = raw.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
-  if (!hit) return null;
-  const year = Number(hit[1]);
-  const month = Number(hit[2]);
-  const day = Number(hit[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return `${year}-${pad(month)}-${pad(day)}`;
-}
-
 const LABEL_WORDS = new Set(
   [
     "品名",
@@ -358,21 +341,27 @@ const LABEL_WORDS = new Set(
     "件数",
     "箱数",
     "毛重",
-    "尺寸",
-    "长",
-    "宽",
-    "高",
-    "运费",
+    "实重",
+    "体积重",
+    "原发货成本",
+    "发货成本",
     "原运费",
+    "运费",
     "申报货值",
     "货值",
-    "发运日期",
-    "最晚派送日期",
-    "起运城市",
+    "离截单时间",
+    "截单时间",
+    "截单天数",
+    "代理",
+    "货代",
     "渠道",
-    "目的国",
+    "货代收货城市",
+    "收货城市",
+    "目的地城市",
+    "目的地港口",
+    "目的地仓库代码",
     "仓库代码",
-    "目的港",
+    "目的国",
   ].map((word) => normalizeText(word)),
 );
 
@@ -385,24 +374,35 @@ function sanitizeText(raw: string | undefined, maxLength: number): string | null
 
 function matchCity(
   raw: string | undefined,
-  cities: ShipmentParseContext["cities"],
-): { item: ShipmentParseContext["cities"][number] | null; ambiguous: boolean } {
+  cities: { id: string; name: string }[],
+): { item: { id: string; name: string } | null; ambiguous: boolean } {
   const needle = normalizeText(raw);
   if (!needle) return { item: null, ambiguous: false };
 
-  const exact = cities.find((city) =>
-    [city.nameCn, city.shortName, city.pinyin].some((value) => normalizeText(value) === needle),
-  );
+  const exact = cities.find((city) => normalizeText(city.name) === needle);
   if (exact) return { item: exact, ambiguous: false };
 
   const matches = cities.filter((city) => {
-    const name = normalizeText(city.nameCn);
-    const short = normalizeText(city.shortName);
-    return (
-      (name.length >= 2 && needle.includes(name)) ||
-      (short.length >= 2 && needle.includes(short)) ||
-      (needle.length >= 2 && name.includes(needle))
-    );
+    const name = normalizeText(city.name);
+    return (name.length >= 2 && needle.includes(name)) || (needle.length >= 2 && name.includes(needle));
+  });
+  if (matches.length === 1) return { item: matches[0], ambiguous: false };
+  return { item: null, ambiguous: matches.length > 1 };
+}
+
+function matchForwarder(
+  raw: string | undefined,
+  forwarders: { id: string; name: string }[],
+): { item: { id: string; name: string } | null; ambiguous: boolean } {
+  const needle = normalizeText(raw);
+  if (!needle) return { item: null, ambiguous: false };
+
+  const exact = forwarders.find((forwarder) => normalizeText(forwarder.name) === needle);
+  if (exact) return { item: exact, ambiguous: false };
+
+  const matches = forwarders.filter((forwarder) => {
+    const name = normalizeText(forwarder.name);
+    return (name.length >= 2 && needle.includes(name)) || (needle.length >= 2 && name.includes(needle));
   });
   if (matches.length === 1) return { item: matches[0], ambiguous: false };
   return { item: null, ambiguous: matches.length > 1 };
@@ -411,18 +411,21 @@ function matchCity(
 function matchChannel(
   raw: string | undefined,
   channels: ShipmentParseContext["channels"],
+  forwarderId: string | null,
 ): { item: ShipmentParseContext["channels"][number] | null; ambiguous: boolean } {
   const needle = normalizeText(raw);
   if (!needle) return { item: null, ambiguous: false };
 
-  const exact = channels.find(
+  const pool = forwarderId ? channels.filter((channel) => channel.forwarderId === forwarderId) : channels;
+
+  const exact = pool.find(
     (channel) =>
       normalizeText(channel.name) === needle ||
       normalizeText(`${channel.countryName}${channel.name}`) === needle,
   );
   if (exact) return { item: exact, ambiguous: false };
 
-  const matches = channels.filter((channel) => {
+  const matches = pool.filter((channel) => {
     const name = normalizeText(channel.name);
     if (name.length >= 2 && needle.includes(name)) return true;
     if (needle.length >= 2 && name.includes(needle)) return true;
@@ -489,7 +492,7 @@ function matchPort(
 }
 
 /**
- * 解析装箱单/货件信息文件文本，返回可直接回填表单的字段。
+ * 解析货件上传文件文本，返回可直接回填表单的字段。
  * 只做识别，不落库；无法匹配平台预置数据的项返回 null 并给出提示，由卖家手动选择。
  */
 export function parseShipmentFileText(text: string, ctx: ShipmentParseContext): ShipmentRecognitionResult {
@@ -507,59 +510,59 @@ export function parseShipmentFileText(text: string, ctx: ShipmentParseContext): 
     ...tableValues,
   };
 
-  let lengthCm = parseNumber(values.lengthCm, { max: 2000 });
-  let widthCm = parseNumber(values.widthCm, { max: 2000 });
-  let heightCm = parseNumber(values.heightCm, { max: 2000 });
-  if (values.dimensions) {
-    const dims = values.dimensions.replace(/,/g, "").match(/(\d+(?:\.\d+)?)[^\d]+(\d+(?:\.\d+)?)[^\d]+(\d+(?:\.\d+)?)/);
-    if (dims) {
-      const parsed = [Number(dims[1]), Number(dims[2]), Number(dims[3])];
-      if (parsed.every((value) => Number.isFinite(value) && value > 0 && value <= 2000)) {
-        [lengthCm, widthCm, heightCm] = parsed;
-      }
-    }
-  }
-
   const fields: ShipmentRecognizedFields = {
     productName: sanitizeText(values.productName, 120),
     pieces: parseNumber(values.pieces, { integer: true, max: 999 }),
-    lengthCm,
-    widthCm,
-    heightCm,
     grossWeightKg: parseNumber(values.grossWeightKg, { max: 100000 }),
+    volumeWeightKg: parseNumber(values.volumeWeightKg, { max: 100000 }),
     originalFreight: parseNumber(values.originalFreight, { max: 10_000_000 }),
     declaredValue: parseNumber(values.declaredValue, { max: 100_000_000 }),
-    departDate: parseDateString(values.departDate),
-    deadline: parseDateString(values.deadline),
+    deadlineDays: parseNumber(values.deadlineDays, { integer: true, max: 365 }),
   };
 
   const warnings: string[] = [];
 
-  const cityMatch = matchCity(values.originCity, ctx.cities);
-  const channelMatch = matchChannel(values.channel, ctx.channels);
+  const forwarderMatch = matchForwarder(values.forwarder, ctx.forwarders);
+  const channelMatch = matchChannel(values.channel, ctx.channels, forwarderMatch.item?.id ?? null);
+  const receivingCityMatch = matchCity(values.receivingCity, ctx.receivingCities);
+  const destinationCityMatch = matchCity(values.destinationCity, ctx.destinationCities);
   const warehouseMatch = matchWarehouse(values.warehouse, ctx.warehouses);
 
   const channelCountryId = channelMatch.item?.countryId ?? null;
   const portMatch = matchPort(values.port, ctx.ports, channelCountryId);
 
   const rawTexts = {
-    originCity: sanitizeText(values.originCity, 60),
+    forwarder: sanitizeText(values.forwarder, 60),
     channel: sanitizeText(values.channel, 60),
     country: sanitizeText(values.country, 60),
+    receivingCity: sanitizeText(values.receivingCity, 60),
+    destinationCity: sanitizeText(values.destinationCity, 60),
     warehouse: sanitizeText(values.warehouse, 60),
     port: sanitizeText(values.port, 60),
   };
 
-  if (rawTexts.originCity && !cityMatch.item) {
-    warnings.push(`未能匹配平台预置起运城市「${rawTexts.originCity}」，请手动选择`);
-  } else if (cityMatch.ambiguous) {
-    warnings.push(`起运城市匹配到多个候选，请手动确认`);
+  if (rawTexts.forwarder && !forwarderMatch.item) {
+    warnings.push(`未能匹配代理「${rawTexts.forwarder}」，请手动选择`);
+  } else if (forwarderMatch.ambiguous) {
+    warnings.push("代理匹配到多个候选，请手动确认");
   }
 
   if (rawTexts.channel && !channelMatch.item) {
-    warnings.push(`未能匹配平台货代渠道「${rawTexts.channel}」，请手动选择`);
+    warnings.push(`未能匹配货代渠道「${rawTexts.channel}」，请手动选择`);
   } else if (channelMatch.ambiguous) {
-    warnings.push(`货代渠道匹配到多个候选，请手动确认`);
+    warnings.push("货代渠道匹配到多个候选，请手动确认");
+  }
+
+  if (rawTexts.receivingCity && !receivingCityMatch.item) {
+    warnings.push(`未能匹配货代收货城市「${rawTexts.receivingCity}」，请手动选择`);
+  } else if (receivingCityMatch.ambiguous) {
+    warnings.push("货代收货城市匹配到多个候选，请手动确认");
+  }
+
+  if (rawTexts.destinationCity && !destinationCityMatch.item) {
+    warnings.push(`未能匹配目的地城市「${rawTexts.destinationCity}」，请手动选择`);
+  } else if (destinationCityMatch.ambiguous) {
+    warnings.push("目的地城市匹配到多个候选，请手动确认");
   }
 
   if (rawTexts.warehouse && !warehouseMatch.item) {
@@ -570,10 +573,10 @@ export function parseShipmentFileText(text: string, ctx: ShipmentParseContext): 
     warnings.push(
       channelCountryId
         ? `该渠道目的国下未找到港口「${rawTexts.port}」，请手动选择`
-        : `未能匹配目的港「${rawTexts.port}」，请手动选择`,
+        : `未能匹配目的地港口「${rawTexts.port}」，请手动选择`,
     );
   } else if (portMatch.ambiguous) {
-    warnings.push(`目的港匹配到多个候选，请手动确认`);
+    warnings.push("目的地港口匹配到多个候选，请手动确认");
   }
 
   const recognizedFields = (Object.keys(FIELD_LABELS) as (keyof ShipmentRecognizedFields)[])
@@ -583,20 +586,20 @@ export function parseShipmentFileText(text: string, ctx: ShipmentParseContext): 
   const missingFields = REQUIRED_FIELDS.filter((key) => fields[key] === null).map((key) => FIELD_LABELS[key]);
 
   if (recognizedFields.length === 0) {
-    warnings.push("未识别到可用字段，请检查文件内容是否包含「品名 / 件数 / 尺寸 / 毛重」等标签");
+    warnings.push("未识别到可用字段，请检查文件内容是否包含「品名 / 件数 / 实重 / 体积重」等标签");
   }
 
   return {
     fields,
     matches: {
-      originCity: cityMatch.item
-        ? { id: cityMatch.item.id, nameCn: cityMatch.item.nameCn, province: cityMatch.item.province }
+      forwarder: forwarderMatch.item
+        ? { id: forwarderMatch.item.id, name: forwarderMatch.item.name }
         : null,
       channel: channelMatch.item
         ? { id: channelMatch.item.id, name: channelMatch.item.name, countryId: channelMatch.item.countryId }
         : null,
-      warehouse: warehouseMatch.item
-        ? { id: warehouseMatch.item.id, code: warehouseMatch.item.code }
+      receivingCity: receivingCityMatch.item
+        ? { id: receivingCityMatch.item.id, name: receivingCityMatch.item.name }
         : null,
       port: portMatch.item
         ? {
@@ -605,6 +608,12 @@ export function parseShipmentFileText(text: string, ctx: ShipmentParseContext): 
             nameCn: portMatch.item.nameCn,
             countryId: portMatch.item.countryId,
           }
+        : null,
+      warehouse: warehouseMatch.item
+        ? { id: warehouseMatch.item.id, code: warehouseMatch.item.code }
+        : null,
+      destinationCity: destinationCityMatch.item
+        ? { id: destinationCityMatch.item.id, name: destinationCityMatch.item.name }
         : null,
     },
     recognizedFields,

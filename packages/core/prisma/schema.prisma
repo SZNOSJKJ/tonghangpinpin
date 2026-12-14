@@ -217,6 +217,7 @@ model ReceivingCity {
   active    Boolean   @default(true)
   createdAt DateTime  @default(now())
   channels  Channel[]
+  shipments Shipment[]
 
   @@index([active])
 }
@@ -327,17 +328,23 @@ model Shipment {
   channelId       String
   channel         Channel        @relation(fields: [channelId], references: [id])
   countryId       String
-  originCityId    String
-  originCity      OriginCity     @relation(fields: [originCityId], references: [id])
+  // 起运城市：历史字段，新发布货件改填「货代收货城市」，保留以兼容旧数据
+  originCityId    String?
+  originCity      OriginCity?    @relation(fields: [originCityId], references: [id])
+  receivingCityId String?
+  receivingCity   ReceivingCity? @relation(fields: [receivingCityId], references: [id])
   warehouseId     String
   warehouse       Warehouse      @relation(fields: [warehouseId], references: [id])
   portId          String
   port            Port           @relation(fields: [portId], references: [id])
+  // 目的地城市：取后台字典 DestinationCity 的名称
+  destinationCity String?
   productName     String
   pieces          Int
-  lengthCm        Decimal        @db.Decimal(8, 2)
-  widthCm         Decimal        @db.Decimal(8, 2)
-  heightCm        Decimal        @db.Decimal(8, 2)
+  // 长宽高不再填报，仅为兼容旧数据保留可空字段
+  lengthCm        Decimal?       @db.Decimal(8, 2)
+  widthCm         Decimal?       @db.Decimal(8, 2)
+  heightCm        Decimal?       @db.Decimal(8, 2)
   grossWeightKg   Decimal        @db.Decimal(10, 2)
   volumeWeightKg  Decimal        @db.Decimal(10, 2)
   chargeableKg    Decimal        @db.Decimal(10, 2)
@@ -345,7 +352,8 @@ model Shipment {
   declaredValue   Decimal?       @db.Decimal(14, 2)
   priceListId     String
   priceList       PriceList      @relation(fields: [priceListId], references: [id])
-  departDate      DateTime
+  // 计划发运日期：新发布流程不再填写，保留以兼容旧数据
+  departDate      DateTime?
   deadline        DateTime?
   status          ShipmentStatus @default(DRAFT)
   termsVersion    String?
@@ -356,6 +364,7 @@ model Shipment {
 
   @@index([status])
   @@index([channelId, countryId, originCityId])
+  @@index([receivingCityId])
   @@index([portId])
   @@index([warehouseId])
 }
@@ -368,7 +377,7 @@ model Match {
   forwarderId    String
   channelId      String
   countryId      String
-  originCityId   String
+  originCityId   String?
   freightTotal   Decimal     @db.Decimal(14, 2)
   unitPrice      Decimal?    @db.Decimal(14, 4)
   savingChargeKg Decimal?    @db.Decimal(10, 2)

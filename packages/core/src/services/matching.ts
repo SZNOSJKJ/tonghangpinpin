@@ -19,6 +19,7 @@ import { PAYMENT_WINDOW_MINUTES } from "../constants";
 const shipmentInclude = {
   channel: { include: { forwarder: true, country: true } },
   originCity: true,
+  receivingCity: true,
   port: true,
   priceList: true,
 } satisfies Prisma.ShipmentInclude;
@@ -76,19 +77,21 @@ function assertSameLane(
   if (a.channel.forwarderId !== b.channel.forwarderId) mismatch.push("forwarderId");
   if (a.channelId !== b.channelId) mismatch.push("channelId");
   if (a.countryId !== b.countryId) mismatch.push("countryId");
-  if (a.originCityId !== b.originCityId) mismatch.push("originCityId");
+  if (a.receivingCityId !== b.receivingCityId) mismatch.push("receivingCityId");
 
   if (matchType === "US_SAME_CITY") {
     // 美国同城：不再要求同目的港，改为要求同为美国且目的地城市一致
     if (a.channel.country.code !== "US" || b.channel.country.code !== "US") {
       mismatch.push("countryNotUS");
     }
-    if (!a.port.city || a.port.city !== b.port.city) mismatch.push("destinationCity");
+    const aCity = a.destinationCity ?? a.port.city ?? null;
+    const bCity = b.destinationCity ?? b.port.city ?? null;
+    if (!aCity || aCity !== bCity) mismatch.push("destinationCity");
     if (mismatch.length > 0) {
       throw new ApiError(
         400,
         "MATCH_CONSTRAINT_VIOLATION",
-        "美国同城拼单仅支持同货代同渠道同起运城市同目的地城市拼单",
+        "美国同城拼单仅支持同货代同渠道同货代收货城市同目的地城市拼单",
         { mismatch },
       );
     }
@@ -97,7 +100,7 @@ function assertSameLane(
 
   if (a.portId !== b.portId) mismatch.push("portId");
   if (mismatch.length > 0) {
-    throw new ApiError(400, "MATCH_CONSTRAINT_VIOLATION", "仅支持同货代同渠道同目的国同起运城市同目的港拼单", {
+    throw new ApiError(400, "MATCH_CONSTRAINT_VIOLATION", "仅支持同货代同渠道同目的国同货代收货城市同目的地港口拼单", {
       mismatch,
     });
   }
@@ -151,18 +154,14 @@ export async function computeMatch(params: {
   const divisor = mine.channel.divisor;
   const preMine = calcChargeable({
     pieces: mine.pieces,
-    lengthCm: mine.lengthCm,
-    widthCm: mine.widthCm,
-    heightCm: mine.heightCm,
     grossWeightKg: mine.grossWeightKg,
+    volumeWeightKg: mine.volumeWeightKg,
     divisor,
   });
   const preTarget = calcChargeable({
     pieces: target.pieces,
-    lengthCm: target.lengthCm,
-    widthCm: target.widthCm,
-    heightCm: target.heightCm,
     grossWeightKg: target.grossWeightKg,
+    volumeWeightKg: target.volumeWeightKg,
     divisor,
   });
   const preCombined = Prisma.Decimal.max(
@@ -178,19 +177,15 @@ export async function computeMatch(params: {
         [
           {
             pieces: mine.pieces,
-            lengthCm: mine.lengthCm,
-            widthCm: mine.widthCm,
-            heightCm: mine.heightCm,
             grossWeightKg: mine.grossWeightKg,
+            volumeWeightKg: mine.volumeWeightKg,
             originalFreight: mine.originalFreight,
             divisor,
           },
           {
             pieces: target.pieces,
-            lengthCm: target.lengthCm,
-            widthCm: target.widthCm,
-            heightCm: target.heightCm,
             grossWeightKg: target.grossWeightKg,
+            volumeWeightKg: target.volumeWeightKg,
             originalFreight: target.originalFreight,
             divisor,
           },
@@ -226,15 +221,16 @@ export async function estimateMatch(params: { userId: string; myShipmentId: stri
       divisor: mine.channel.divisor.toFixed(2),
     },
     lane: {
-      originCityId: mine.originCityId,
-      originCityLabel: `${mine.originCity.province} · ${mine.originCity.nameCn}`,
+      receivingCityId: mine.receivingCityId,
+      receivingCityLabel: mine.receivingCity?.name ?? mine.originCity?.nameCn ?? "未填写",
+      destinationCity: mine.destinationCity,
       countryName: mine.channel.country.nameCn,
       portName: mine.port.nameCn,
       portCode: mine.port.code,
     },
     target: {
       publicView: toPublicShipment(target),
-      departDate: target.departDate.toISOString(),
+      departDate: target.departDate?.toISOString() ?? null,
       deadline: target.deadline?.toISOString() ?? null,
     },
     mine: {
@@ -352,7 +348,7 @@ export async function applyMatch(params: {
             forwarderId: mine.channel.forwarderId,
             channelId: mine.channelId,
             countryId: mine.countryId,
-            originCityId: mine.originCityId,
+            originCityId: mine.originCityId ?? null,
             freightTotal: result.freightTotal,
             unitPrice: result.unitPrice,
             savingChargeKg: result.savingChargeKg,

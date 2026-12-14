@@ -24,12 +24,14 @@ export const POST = handle(async (req) => {
     throw new ApiError(415, "UNSUPPORTED_FILE_TYPE", "仅支持 TXT / CSV / Excel / PDF / PNG / JPG 图片");
   }
 
-  const [cities, channels, ports, warehouses] = await Promise.all([
-    prisma.originCity.findMany({ where: { active: true } }),
+  const [forwarders, channels, receivingCities, destinationCities, ports, warehouses] = await Promise.all([
+    prisma.forwarder.findMany({ where: { status: "APPROVED" } }),
     prisma.channel.findMany({
       where: { active: true },
       include: { country: true, forwarder: true },
     }),
+    prisma.receivingCity.findMany({ where: { active: true } }),
+    prisma.destinationCity.findMany({ where: { active: true } }),
     prisma.port.findMany({ where: { active: true } }),
     prisma.warehouse.findMany({ where: { active: true } }),
   ]);
@@ -53,20 +55,20 @@ export const POST = handle(async (req) => {
     }
 
     const result = parseShipmentFileText(document.text, {
-      cities: cities.map((city) => ({
-        id: city.id,
-        nameCn: city.nameCn,
-        shortName: city.shortName,
-        province: city.province,
-        pinyin: city.pinyin,
+      forwarders: forwarders.map((forwarder) => ({
+        id: forwarder.id,
+        name: forwarder.name,
       })),
       channels: channels.map((channel) => ({
         id: channel.id,
         name: channel.name,
         countryId: channel.countryId,
         countryName: channel.country.nameCn,
+        forwarderId: channel.forwarderId,
         forwarderName: channel.forwarder.name,
       })),
+      receivingCities: receivingCities.map((city) => ({ id: city.id, name: city.name })),
+      destinationCities: destinationCities.map((city) => ({ id: city.id, name: city.name })),
       ports: ports.map((port) => ({
         id: port.id,
         countryId: port.countryId,

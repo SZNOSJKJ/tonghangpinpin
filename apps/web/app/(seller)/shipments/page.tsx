@@ -6,22 +6,15 @@ import { apiFetch, errorMessage } from "@core/client";
 import { money, kg } from "@core/utils";
 import { formatDate, SHIPMENT_STATUS_LABELS, MATCH_STATUS_LABELS } from "@core/constants";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, Stat } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Select, Alert, Dialog, Empty, Spinner } from "@/components/ui/misc";
 import { brand } from "@/config/brand";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { StatusBadge, Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-interface City {
-  id: string;
-  nameCn: string;
-  shortName: string;
-  province: string;
-  pinyin: string;
-}
 interface Channel {
   id: string;
   name: string;
@@ -53,24 +46,27 @@ interface Warehouse {
   name: string;
   active: boolean;
 }
+interface CityOption {
+  id: string;
+  name: string;
+}
 interface ShipmentRecognitionResult {
   fields: {
     productName: string | null;
     pieces: number | null;
-    lengthCm: number | null;
-    widthCm: number | null;
-    heightCm: number | null;
     grossWeightKg: number | null;
+    volumeWeightKg: number | null;
     originalFreight: number | null;
     declaredValue: number | null;
-    departDate: string | null;
-    deadline: string | null;
+    deadlineDays: number | null;
   };
   matches: {
-    originCity: { id: string; nameCn: string; province: string } | null;
+    forwarder: { id: string; name: string } | null;
     channel: { id: string; name: string; countryId: string } | null;
-    warehouse: { id: string; code: string } | null;
+    receivingCity: { id: string; name: string } | null;
     port: { id: string; code: string; nameCn: string; countryId: string } | null;
+    warehouse: { id: string; code: string } | null;
+    destinationCity: { id: string; name: string } | null;
   };
   recognizedFields: string[];
   missingFields: string[];
@@ -81,15 +77,17 @@ interface ShipmentRecognitionResult {
 interface ShipmentRow {
   id: string;
   productName: string;
+  pieces: number;
   grossWeightKg: string;
   volumeWeightKg: string;
   chargeableKg: string;
   originalFreight: string;
   status: string;
-  departDate: string;
+  departDate: string | null;
   deadline: string | null;
   createdAt: string;
-  originCity: { nameCn: string; province: string };
+  receivingCity: { id: string; name: string } | null;
+  destinationCity: string | null;
   warehouse: { id: string; code: string; name: string };
   port: { id: string; code: string; nameCn: string };
   country: { nameCn: string };
@@ -100,20 +98,19 @@ interface ShipmentRow {
 }
 
 const initialForm = {
-  originCityId: "",
+  forwarderId: "",
   channelId: "",
-  warehouseId: "",
+  receivingCityId: "",
   portId: "",
+  warehouseId: "",
+  destinationCity: "",
   productName: "",
   pieces: "1",
-  lengthCm: "",
-  widthCm: "",
-  heightCm: "",
   grossWeightKg: "",
+  volumeWeightKg: "",
   originalFreight: "",
   declaredValue: "",
-  departDate: "",
-  deadline: "",
+  deadlineDays: "7",
   priceListId: "",
 };
 
@@ -173,7 +170,7 @@ export default function ShipmentsPage() {
                   <TR>
                     <TH>品名 / 线路</TH>
                     <TH>重量</TH>
-                    <TH>原运费</TH>
+                    <TH>原发货成本</TH>
                     <TH>发运 / 截止</TH>
                     <TH>状态</TH>
                     <TH>拼单</TH>
@@ -185,11 +182,12 @@ export default function ShipmentsPage() {
                       <TD>
                         <p className="font-medium">{row.productName}</p>
                         <p className="hint mt-0.5">
-                          {row.originCity.province} · {row.originCity.nameCn} → {row.country.nameCn} · {row.channel.name}
+                          {row.receivingCity?.name ?? "未填写收货城市"} → {row.country.nameCn} · {row.channel.name}
                         </p>
-                        <p className="hint">{row.forwarder.name}</p>
+                        <p className="hint">代理 {row.forwarder.name}</p>
                         <p className="hint">
-                          仓库 {row.warehouse.code} · 目的港 {row.port.nameCn}（{row.port.code}）
+                          仓库 {row.warehouse.code} · 目的地港口 {row.port.nameCn}（{row.port.code}）
+                          {row.destinationCity ? ` · ${row.destinationCity}` : ""}
                         </p>
                       </TD>
                       <TD className="tabular-nums text-xs">
@@ -199,7 +197,7 @@ export default function ShipmentsPage() {
                       </TD>
                       <TD className="tabular-nums">¥{money(row.originalFreight)}</TD>
                       <TD className="text-xs">
-                        <p>{formatDate(row.departDate)}</p>
+                        <p>{row.departDate ? formatDate(row.departDate) : "待定"}</p>
                         <p className="hint">{row.deadline ? `截止 ${formatDate(row.deadline)}` : "无截止"}</p>
                       </TD>
                       <TD>
@@ -250,9 +248,8 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
   const [ports, setPorts] = useState<Port[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [priceLists, setPriceLists] = useState<PriceList[]>([]);
-  const [cities, setCities] = useState<City[]>([]);
-  const [cityQuery, setCityQuery] = useState("");
-  const [selectedCity, setSelectedCity] = useState<City | null>(null);
+  const [receivingCities, setReceivingCities] = useState<CityOption[]>([]);
+  const [destinationCities, setDestinationCities] = useState<CityOption[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
     id: string;
@@ -283,46 +280,39 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
   useEffect(() => {
     void (async () => {
       try {
-        const [channelData, priceData, warehouseData] = await Promise.all([
+        const [channelData, priceData, warehouseData, receivingData, destinationData, portData] = await Promise.all([
           // 发布货件只允许选择自己上传价格表的渠道
           apiFetch<Channel[]>("/api/channels?mine=1"),
           apiFetch<PriceList[]>("/api/price-lists?scope=mine"),
           apiFetch<Warehouse[]>("/api/warehouses"),
+          apiFetch<CityOption[]>("/api/receiving-cities"),
+          apiFetch<CityOption[]>("/api/destination-cities"),
+          apiFetch<Port[]>("/api/ports"),
         ]);
         setChannels(channelData);
         setPriceLists(priceData);
         setWarehouses(warehouseData);
+        setReceivingCities(receivingData);
+        setDestinationCities(destinationData);
+        setPorts(portData);
       } catch (err) {
         setError(errorMessage(err));
       }
     })();
   }, []);
 
-  useEffect(() => {
-    if (cityQuery.trim().length === 0) {
-      setCities([]);
-      return;
-    }
-    const timer = setTimeout(() => {
-      void apiFetch<City[]>(`/api/cities?q=${encodeURIComponent(cityQuery.trim())}&limit=20`)
-        .then(setCities)
-        .catch(() => setCities([]));
-    }, 220);
-    return () => clearTimeout(timer);
-  }, [cityQuery]);
-
-  useEffect(() => {
-    const current = channels.find((item) => item.id === form.channelId);
-    if (!current) {
-      setPorts([]);
-      return;
-    }
-    void apiFetch<Port[]>(`/api/ports?countryId=${encodeURIComponent(current.countryId)}`)
-      .then(setPorts)
-      .catch(() => setPorts([]));
-  }, [channels, form.channelId]);
+  // 代理下拉取自卖家自有渠道所属货代，保证代理与渠道始终一致
+  const forwarders = useMemo(() => {
+    const map = new Map<string, string>();
+    channels.forEach((item) => map.set(item.forwarderId, item.forwarderName));
+    return [...map].map(([id, name]) => ({ id, name }));
+  }, [channels]);
 
   const channel = useMemo(() => channels.find((item) => item.id === form.channelId) ?? null, [channels, form.channelId]);
+  const visiblePorts = useMemo(
+    () => (channel ? ports.filter((port) => port.countryId === channel.countryId) : []),
+    [ports, channel],
+  );
   const availablePriceLists = useMemo(
     () => priceLists.filter((list) => list.channel?.id === form.channelId && list.status !== "REJECTED"),
     [priceLists, form.channelId],
@@ -330,10 +320,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
 
   function patch(key: keyof typeof initialForm, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
-  }
-
-  function toIso(value: string) {
-    return value ? new Date(`${value}T00:00:00+08:00`).toISOString() : "";
   }
 
   async function submit() {
@@ -349,20 +335,19 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
       }>("/api/shipments", {
         method: "POST",
         body: JSON.stringify({
-          originCityId: form.originCityId,
+          forwarderId: form.forwarderId,
           channelId: form.channelId,
-          warehouseId: form.warehouseId,
+          receivingCityId: form.receivingCityId,
           portId: form.portId,
+          warehouseId: form.warehouseId,
+          destinationCity: form.destinationCity || undefined,
           productName: form.productName,
           pieces: Number(form.pieces),
-          lengthCm: Number(form.lengthCm),
-          widthCm: Number(form.widthCm),
-          heightCm: Number(form.heightCm),
           grossWeightKg: Number(form.grossWeightKg),
+          volumeWeightKg: Number(form.volumeWeightKg),
           originalFreight: Number(form.originalFreight),
           declaredValue: form.declaredValue ? Number(form.declaredValue) : undefined,
-          departDate: toIso(form.departDate),
-          deadline: form.deadline ? toIso(form.deadline) : undefined,
+          deadlineDays: Number(form.deadlineDays),
           priceListId: form.priceListId,
           termsAccepted: firstPublish ? agreed : undefined,
         }),
@@ -370,8 +355,6 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
       setResult(created);
       setForm(initialForm);
       setAgreed(false);
-      setSelectedCity(null);
-      setCityQuery("");
       setStep(1);
     } catch (err) {
       setError(errorMessage(err));
@@ -412,34 +395,25 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
         body: data,
       });
       const fields = parsed.fields;
+      const matchedChannel = parsed.matches.channel
+        ? channels.find((item) => item.id === parsed.matches.channel?.id) ?? null
+        : null;
       setForm((prev) => ({
         ...prev,
         productName: fields.productName ?? prev.productName,
         pieces: fields.pieces != null ? String(fields.pieces) : prev.pieces,
-        lengthCm: fields.lengthCm != null ? String(fields.lengthCm) : prev.lengthCm,
-        widthCm: fields.widthCm != null ? String(fields.widthCm) : prev.widthCm,
-        heightCm: fields.heightCm != null ? String(fields.heightCm) : prev.heightCm,
         grossWeightKg: fields.grossWeightKg != null ? String(fields.grossWeightKg) : prev.grossWeightKg,
+        volumeWeightKg: fields.volumeWeightKg != null ? String(fields.volumeWeightKg) : prev.volumeWeightKg,
         originalFreight: fields.originalFreight != null ? String(fields.originalFreight) : prev.originalFreight,
         declaredValue: fields.declaredValue != null ? String(fields.declaredValue) : prev.declaredValue,
-        departDate: fields.departDate ?? prev.departDate,
-        deadline: fields.deadline ?? prev.deadline,
-        originCityId: parsed.matches.originCity?.id ?? prev.originCityId,
+        deadlineDays: fields.deadlineDays != null ? String(fields.deadlineDays) : prev.deadlineDays,
+        forwarderId: matchedChannel?.forwarderId ?? parsed.matches.forwarder?.id ?? prev.forwarderId,
         channelId: parsed.matches.channel?.id ?? prev.channelId,
-        warehouseId: parsed.matches.warehouse?.id ?? prev.warehouseId,
+        receivingCityId: parsed.matches.receivingCity?.id ?? prev.receivingCityId,
         portId: parsed.matches.port?.id ?? prev.portId,
+        warehouseId: parsed.matches.warehouse?.id ?? prev.warehouseId,
+        destinationCity: parsed.matches.destinationCity?.name ?? prev.destinationCity,
       }));
-      if (parsed.matches.originCity) {
-        setSelectedCity({
-          id: parsed.matches.originCity.id,
-          nameCn: parsed.matches.originCity.nameCn,
-          shortName: "",
-          province: parsed.matches.originCity.province,
-          pinyin: "",
-        });
-        setCityQuery("");
-        setCities([]);
-      }
       setRecognizeInfo({
         recognized: parsed.recognizedFields,
         missing: parsed.missingFields,
@@ -457,7 +431,7 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
     <Card>
       <CardHeader>
         <CardTitle>发布货件（{step}/3）</CardTitle>
-        <CardDescription>系统按渠道 divisor 自动计算体积重、计费重与原运费，前端填写值不作为计费依据</CardDescription>
+        <CardDescription>计费重取实重与体积重的较大值；原发货成本以你填报的金额为结算依据</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -480,7 +454,7 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                 步表单，提交前请人工核对
               </p>
               <p className="hint mt-0.5">
-                模板包含全部可识别字段：起运城市、货代渠道、目的港、目的地仓库代码、品名、件数、长宽高、毛重、原运费、申报货值、计划发运日期、最晚派送日期
+                模板包含全部可识别字段：代理、渠道、货代收货城市、目的地港口、目的地仓库代码、目的地城市、品名、件数、实重、体积重、原发货成本、申报货值、离截单时间
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -536,7 +510,7 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          {["选择线路", "货件信息", "价格表与提交"].map((label, index) => (
+          {["线路与代理", "货件信息", "价格表与提交"].map((label, index) => (
             <div key={label} className="flex items-center gap-2">
               <span
                 className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs ${
@@ -553,97 +527,86 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
 
         {step === 1 ? (
           <div className="space-y-4">
-            <Field label="起运城市" hint="平台统一预置城市，卖家不可新增；支持中文、简称或拼音搜索">
-              {selectedCity ? (
-                <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                  <span>
-                    {selectedCity.province} · {selectedCity.nameCn}
-                  </span>
-                  <button
-                    type="button"
-                    className="text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() => {
-                      setSelectedCity(null);
-                      patch("originCityId", "");
-                    }}
-                  >
-                    重新选择
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <Input
-                    placeholder="例如：深圳 / sz / 广东"
-                    value={cityQuery}
-                    onChange={(event) => setCityQuery(event.target.value)}
-                  />
-                  {cities.length > 0 ? (
-                    <div className="mt-1 max-h-48 overflow-y-auto rounded-md border">
-                      {cities.map((city) => (
-                        <button
-                          key={city.id}
-                          type="button"
-                          className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-muted"
-                          onClick={() => {
-                            setSelectedCity(city);
-                            patch("originCityId", city.id);
-                            setCities([]);
-                          }}
-                        >
-                          <span>{city.nameCn}</span>
-                          <span className="hint">{city.province}</span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </Field>
-
-            <Field label="货代渠道" hint="拼单仅限同渠道、同目的国、同起运城市、同目的港">
-              <Select value={form.channelId} onChange={(event) => {
-                patch("channelId", event.target.value);
-                patch("priceListId", "");
-                patch("portId", "");
-              }}>
-                <option value="">请选择渠道</option>
-                {channels.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.countryName} · {item.name}（{item.forwarderName}）
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="代理" hint="仅展示你自己添加的货代，选定后渠道按代理过滤">
+                <Select
+                  value={form.forwarderId}
+                  onChange={(event) => {
+                    patch("forwarderId", event.target.value);
+                    patch("channelId", "");
+                    patch("portId", "");
+                    patch("priceListId", "");
+                  }}
+                >
+                  <option value="">请选择代理</option>
+                  {forwarders.map((forwarder) => (
+                    <option key={forwarder.id} value={forwarder.id}>
+                      {forwarder.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="渠道" hint="拼单仅限同渠道、同目的国、同货代收货城市、同目的地港口">
+                <Select
+                  value={form.channelId}
+                  disabled={!form.forwarderId}
+                  onChange={(event) => {
+                    patch("channelId", event.target.value);
+                    patch("priceListId", "");
+                    patch("portId", "");
+                  }}
+                >
+                  <option value="">{form.forwarderId ? "请选择渠道" : "请先选择代理"}</option>
+                  {channels
+                    .filter((item) => item.forwarderId === form.forwarderId)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.countryName} · {item.name}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+            </div>
 
             {channel ? (
-              <div className="grid gap-3 rounded-lg bg-muted/50 p-4 text-sm sm:grid-cols-3">
+              <div className="grid gap-3 rounded-lg bg-muted/50 p-4 text-sm sm:grid-cols-2">
                 <div>
                   <p className="hint">目的国</p>
                   <p className="font-medium">{channel.countryName}</p>
                 </div>
                 <div>
-                  <p className="hint">体积重系数</p>
-                  <p className="font-medium">÷ {channel.divisor}</p>
-                </div>
-                <div>
                   <p className="hint">参考时效</p>
                   <p className="font-medium">{channel.transitDays ?? "以货代为准"}（货代自报）</p>
                 </div>
-                <p className="hint sm:col-span-3">
+                <p className="hint sm:col-span-2">
                   渠道名称、时效、价格均由货代自报，平台不核验，最终以货代实际执行为准。
                 </p>
               </div>
             ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="目的港港口" hint={channel ? "平台按目的国预置，选定后不可与其他港口拼单" : "请先选择货代渠道"}>
+              <Field label="货代收货城市" hint="后台统一维护，选定后不可与其他收货城市拼单">
+                <Select
+                  value={form.receivingCityId}
+                  onChange={(event) => patch("receivingCityId", event.target.value)}
+                  disabled={receivingCities.length === 0}
+                >
+                  <option value="">{receivingCities.length === 0 ? "暂无可用收货城市" : "请选择货代收货城市"}</option>
+                  {receivingCities.map((city) => (
+                    <option key={city.id} value={city.id}>
+                      {city.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="目的地港口" hint={channel ? "平台按目的国预置，选定后不可与其他港口拼单" : "请先选择渠道"}>
                 <Select
                   value={form.portId}
                   disabled={!form.channelId}
                   onChange={(event) => patch("portId", event.target.value)}
                 >
-                  <option value="">{form.channelId ? "请选择目的港" : "请先选择渠道"}</option>
-                  {ports.map((port) => (
+                  <option value="">{form.channelId ? "请选择目的地港口" : "请先选择渠道"}</option>
+                  {visiblePorts.map((port) => (
                     <option key={port.id} value={port.id}>
                       {port.nameCn}（{port.code}）
                     </option>
@@ -664,6 +627,20 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                   ))}
                 </Select>
               </Field>
+              <Field label="目的地城市" hint="选填；用于美国同城等按城市拼单的场景">
+                <Select
+                  value={form.destinationCity}
+                  onChange={(event) => patch("destinationCity", event.target.value)}
+                  disabled={destinationCities.length === 0}
+                >
+                  <option value="">{destinationCities.length === 0 ? "暂无可用目的地城市" : "请选择目的地城市"}</option>
+                  {destinationCities.map((city) => (
+                    <option key={city.id} value={city.name}>
+                      {city.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
               {warehouses.length === 0 ? (
                 <p className="hint sm:col-span-2">
                   暂无可选目的地仓库代码，请
@@ -673,14 +650,14 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                   添加后再发布。
                 </p>
               ) : null}
-              {form.channelId && ports.length === 0 ? (
+              {form.channelId && visiblePorts.length === 0 ? (
                 <p className="hint sm:col-span-2">该目的国暂无可用港口，请联系平台补充后再发布。</p>
               ) : null}
             </div>
 
             <div className="flex justify-end">
               <Button
-                disabled={!form.originCityId || !form.channelId || !form.warehouseId || !form.portId}
+                disabled={!form.forwarderId || !form.channelId || !form.receivingCityId || !form.warehouseId || !form.portId}
                 onClick={() => setStep(2)}
               >
                 下一步
@@ -698,22 +675,11 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                 placeholder="例如：棉质家居服"
               />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Field label="件数">
                 <Input type="number" min={1} value={form.pieces} onChange={(event) => patch("pieces", event.target.value)} />
               </Field>
-              <Field label="长 (cm)">
-                <Input type="number" min={1} value={form.lengthCm} onChange={(event) => patch("lengthCm", event.target.value)} />
-              </Field>
-              <Field label="宽 (cm)">
-                <Input type="number" min={1} value={form.widthCm} onChange={(event) => patch("widthCm", event.target.value)} />
-              </Field>
-              <Field label="高 (cm)">
-                <Input type="number" min={1} value={form.heightCm} onChange={(event) => patch("heightCm", event.target.value)} />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="整票实重 (kg)">
+              <Field label="实重 (kg)">
                 <Input
                   type="number"
                   min={0.01}
@@ -722,7 +688,18 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                   onChange={(event) => patch("grossWeightKg", event.target.value)}
                 />
               </Field>
-              <Field label="本次原运费 (CNY)" hint="以你填报的金额结算，系统参考值仅作提示">
+              <Field label="体积重 (kg)" hint="按货代给定的体积重填写，计费重取实重与体积重的较大值">
+                <Input
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  value={form.volumeWeightKg}
+                  onChange={(event) => patch("volumeWeightKg", event.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="原发货成本 (CNY)" hint="以你填报的金额结算，系统参考值仅作提示">
                 <Input
                   type="number"
                   min={0.01}
@@ -740,13 +717,16 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
                   onChange={(event) => patch("declaredValue", event.target.value)}
                 />
               </Field>
-              <Field label="计划发运日期">
-                <Input type="date" value={form.departDate} onChange={(event) => patch("departDate", event.target.value)} />
+              <Field label="离截单时间（天）" hint="提交后按当前时间 + 天数生成截单时间">
+                <Input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={form.deadlineDays}
+                  onChange={(event) => patch("deadlineDays", event.target.value)}
+                />
               </Field>
             </div>
-            <Field label="最晚派送日期" hint="必须晚于计划发运日期；满 2 小时未拼单的货件将标记为临期">
-              <Input type="date" value={form.deadline} onChange={(event) => patch("deadline", event.target.value)} />
-            </Field>
 
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => setStep(1)}>
@@ -755,12 +735,11 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
               <Button
                 disabled={
                   !form.productName.trim() ||
-                  !form.lengthCm ||
-                  !form.widthCm ||
-                  !form.heightCm ||
+                  !form.pieces ||
                   !form.grossWeightKg ||
+                  !form.volumeWeightKg ||
                   !form.originalFreight ||
-                  !form.departDate
+                  !form.deadlineDays
                 }
                 onClick={() => setStep(3)}
               >
@@ -810,7 +789,7 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
               <ul className="mt-2 list-inside list-disc space-y-1 text-muted-foreground">
                 <li>货件提交后状态为「待拼单」，即刻进入拼单广场等待同线路卖家匹配，无需人工审核</li>
                 <li>品名对其他卖家恒为「普通货物」，不会泄露任何字符</li>
-                <li>原运费由服务端按渠道档位单价 × 计费重计算，不可前端修改</li>
+                <li>计费重按 MAX(实重, 体积重) 计算，平台参考运费仅作提示，实付以你填报的原发货成本为准</li>
               </ul>
             </div>
 

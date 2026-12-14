@@ -8,20 +8,22 @@ import { writeAudit } from "../audit";
 import { toPublicShipment } from "../serializers/shipment";
 
 export const createShipmentSchema = z.object({
-  originCityId: z.string().min(1),
-  channelId: z.string().min(1),
+  /** 代理（货代）：仅用于校验与渠道归属一致，取自卖家自有货代 */
+  forwarderId: z.string().min(1).optional(),
+  channelId: z.string().min(1, "请选择渠道"),
+  receivingCityId: z.string().min(1, "请选择货代收货城市"),
   warehouseId: z.string().min(1, "请选择仓库代码"),
-  portId: z.string().min(1, "请选择目的港"),
+  portId: z.string().min(1, "请选择目的地港口"),
+  /** 目的地城市：后台字典 DestinationCity 名称，选填 */
+  destinationCity: z.string().trim().max(60).optional(),
   productName: z.string().trim().min(2, "品名至少 2 个字符").max(120),
   pieces: z.coerce.number().int().min(1).max(999),
-  lengthCm: z.coerce.number().positive().max(2000),
-  widthCm: z.coerce.number().positive().max(2000),
-  heightCm: z.coerce.number().positive().max(2000),
   grossWeightKg: z.coerce.number().positive().max(100000),
+  volumeWeightKg: z.coerce.number().positive().max(100000),
   originalFreight: z.coerce.number().positive().max(10_000_000),
   declaredValue: z.coerce.number().positive().max(100_000_000).optional(),
-  departDate: z.coerce.date(),
-  deadline: z.coerce.date().optional(),
+  /** 离截单时间（天）：提交时换算为截止时间 */
+  deadlineDays: z.coerce.number().int().min(1, "离截单时间至少 1 天").max(365),
   priceListId: z.string().min(1),
   termsAccepted: z.boolean().optional(),
 });
@@ -58,8 +60,8 @@ export function resolveTermsAcceptance(
 }
 
 export async function createShipment(userId: string, input: CreateShipmentInput) {
-  const [originCity, channel, priceList, sensitiveGoods, port, warehouse] = await Promise.all([
-    prisma.originCity.findUnique({ where: { id: input.originCityId } }),
+  const [receivingCity, channel, priceList, sensitiveGoods, port, warehouse] = await Promise.all([
+    prisma.receivingCity.findUnique({ where: { id: input.receivingCityId } }),
     prisma.channel.findUnique({ where: { id: input.channelId } }),
     prisma.priceList.findUnique({ where: { id: input.priceListId } }),
     prisma.sensitiveGoods.findMany({ where: { active: true } }),
@@ -67,20 +69,29 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
     prisma.warehouse.findUnique({ where: { id: input.warehouseId } }),
   ]);
 
-  if (!originCity || !originCity.active) {
-    throw new ApiError(422, "CITY_INACTIVE", "起运城市不存在或已停用");
+  if (!receivingCity || !receivingCity.active) {
+    throw new ApiError(422, "RECEIVING_CITY_INACTIVE", "货代收货城市不存在或已停用");
   }
   if (!channel || !channel.active) {
     throw new ApiError(422, "CHANNEL_INACTIVE", "渠道不存在或已下线");
   }
+  if (input.forwarderId && channel.forwarderId !== input.forwarderId) {
+    throw new ApiError(422, "FORWARDER_CHANNEL_MISMATCH", "所选代理与渠道不一致，请重新选择");
+  }
   if (!port || !port.active) {
-    throw new ApiError(422, "PORT_INACTIVE", "目的港不存在或已停用");
+    throw new ApiError(422, "PORT_INACTIVE", "目的地港口不存在或已停用");
   }
   if (port.countryId !== channel.countryId) {
-    throw new ApiError(422, "PORT_COUNTRY_MISMATCH", "目的港与渠道目的国不一致");
+    throw new ApiError(422, "PORT_COUNTRY_MISMATCH", "目的地港口与渠道目的国不一致");
   }
   if (!warehouse || !warehouse.active) {
     throw new ApiError(422, "WAREHOUSE_INACTIVE", "仓库代码不存在或已停用，请联系客服");
+  }
+  if (input.destinationCity) {
+    const destinationCity = await prisma.destinationCity.findUnique({ where: { name: input.destinationCity } });
+    if (!destinationCity || !destinationCity.active) {
+      throw new ApiError(422, "DESTINATION_CITY_INVALID", "目的地城市不在平台字典中，请重新选择");
+    }
   }
   if (!priceList || priceList.channelId !== channel.id) {
     throw new ApiError(422, "PRICE_LIST_MISMATCH", "价格表与所选渠道不匹配");
@@ -108,9 +119,8 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
     });
   }
 
-  if (input.deadline && input.deadline.getTime() <= input.departDate.getTime()) {
-    throw new ApiError(422, "INVALID_DEADLINE", "最晚派送日期必须晚于计划发运日期");
-  }
+  // 离截单时间按天数换算为截止时间
+  const deadline = new Date(Date.now() + input.deadlineDays * 86_400_000);
 
   // 首次发布必须确认免责声明，并留存确认人与时间
   const priorShipments = await prisma.shipment.count({ where: { userId } });
@@ -124,10 +134,8 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
 
   const chargeable = calcChargeable({
     pieces: input.pieces,
-    lengthCm: input.lengthCm,
-    widthCm: input.widthCm,
-    heightCm: input.heightCm,
     grossWeightKg: input.grossWeightKg,
+    volumeWeightKg: input.volumeWeightKg,
     divisor: channel.divisor,
   });
 
@@ -136,7 +144,7 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
     throw new ApiError(422, "PRICE_TIER_MISSING", "该渠道价格表缺少对应重量档位，暂不可发布");
   }
 
-  // 原运费以卖家填报为准；系统参考值仅用于页面提示，不覆盖填报值
+  // 原发货成本以卖家填报为准；系统参考值仅用于页面提示，不覆盖填报值
   const referenceFreight = chargeable.chargeableKg.times(unitPrice).toDecimalPlaces(2);
   const originalFreight = new Prisma.Decimal(input.originalFreight.toFixed(2));
 
@@ -145,22 +153,20 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
       userId,
       channelId: channel.id,
       countryId: channel.countryId,
-      originCityId: originCity.id,
+      receivingCityId: receivingCity.id,
+      destinationCity: input.destinationCity ?? null,
       warehouseId: warehouse.id,
       portId: port.id,
       productName: input.productName,
       pieces: input.pieces,
-      lengthCm: input.lengthCm.toFixed(2),
-      widthCm: input.widthCm.toFixed(2),
-      heightCm: input.heightCm.toFixed(2),
       grossWeightKg: input.grossWeightKg.toFixed(2),
       volumeWeightKg: chargeable.volumeWeightKg.toFixed(2),
       chargeableKg: chargeable.chargeableKg.toFixed(2),
       originalFreight: originalFreight.toFixed(2),
       declaredValue: input.declaredValue ? input.declaredValue.toFixed(2) : null,
       priceListId: priceList.id,
-      departDate: input.departDate,
-      deadline: input.deadline ?? null,
+      departDate: null,
+      deadline,
       status: "PENDING_REVIEW",
       termsVersion: shouldPersist ? TERMS_VERSION : null,
       termsAcceptedAt: shouldPersist ? new Date() : null,

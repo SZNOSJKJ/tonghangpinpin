@@ -33,10 +33,13 @@ export class PricingValidationError extends Error {
 
 export interface ChargeableInput {
   pieces: number;
-  lengthCm: Decimal.Value;
-  widthCm: Decimal.Value;
-  heightCm: Decimal.Value;
+  /** 长宽高：仅旧数据存在，新流程不填报 */
+  lengthCm?: Decimal.Value | null;
+  widthCm?: Decimal.Value | null;
+  heightCm?: Decimal.Value | null;
   grossWeightKg: Decimal.Value;
+  /** 直接填报的体积重：填写后以本值为准，不再按长宽高计算 */
+  volumeWeightKg?: Decimal.Value | null;
   /** 只允许来自 Channel.divisor，禁止前端传参与默认值 */
   divisor: Decimal.Value;
 }
@@ -91,26 +94,39 @@ function assertPositive(value: Decimal, field: string) {
 
 /**
  * 单票体积重与计费重。
- * volumeWeight = pieces × L × W × H ÷ divisor（多件按整票体积合计）
+ * 体积重优先取直接填报值；未填报时按 pieces × L × W × H ÷ divisor 计算（兼容旧数据）
  * chargeable   = MAX(实重, 体积重)
  */
 export function calcChargeable(input: ChargeableInput): ChargeableResult {
   const pieces = new Decimal(input.pieces);
-  const length = new Decimal(input.lengthCm);
-  const width = new Decimal(input.widthCm);
-  const height = new Decimal(input.heightCm);
   const gross = new Decimal(input.grossWeightKg);
   const divisor = new Decimal(input.divisor);
 
   assertPositive(pieces, "pieces");
-  assertPositive(length, "lengthCm");
-  assertPositive(width, "widthCm");
-  assertPositive(height, "heightCm");
   assertPositive(gross, "grossWeightKg");
   assertPositive(divisor, "divisor");
 
-  const volumeCbm = pieces.times(length).times(width).times(height).div(1_000_000);
-  const volumeWeightKg = round2(volumeCbm.times(1_000_000).div(divisor));
+  const hasVolumeInput = input.volumeWeightKg !== undefined && input.volumeWeightKg !== null;
+  let volumeCbm: Decimal;
+  let volumeWeightKg: Decimal;
+
+  if (hasVolumeInput) {
+    const volume = new Decimal(input.volumeWeightKg as Decimal.Value);
+    assertPositive(volume, "volumeWeightKg");
+    volumeWeightKg = round2(volume);
+    volumeCbm = new Decimal(0);
+  } else {
+    const length = new Decimal(input.lengthCm ?? 0);
+    const width = new Decimal(input.widthCm ?? 0);
+    const height = new Decimal(input.heightCm ?? 0);
+    assertPositive(length, "lengthCm");
+    assertPositive(width, "widthCm");
+    assertPositive(height, "heightCm");
+
+    volumeCbm = pieces.times(length).times(width).times(height).div(1_000_000);
+    volumeWeightKg = round2(volumeCbm.times(1_000_000).div(divisor));
+  }
+
   const chargeableKg = round2(Decimal.max(gross, volumeWeightKg));
 
   return {

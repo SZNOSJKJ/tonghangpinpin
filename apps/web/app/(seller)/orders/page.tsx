@@ -26,7 +26,7 @@ interface MatchRow {
   channelName: string | null;
   forwarderName: string | null;
   countryName: string | null;
-  originCityLabel: string | null;
+  receivingCityLabel: string | null;
   insurance: { policyNo: string; status: string } | null;
 }
 
@@ -86,7 +86,7 @@ export default function OrdersPage() {
                     <TD>
                       <p className="font-mono text-xs">{row.code}</p>
                       <p className="hint mt-0.5">
-                        {row.originCityLabel} → {row.countryName} · {row.channelName}
+                        {row.receivingCityLabel} → {row.countryName} · {row.channelName}
                       </p>
                       <p className="hint">{row.forwarderName}</p>
                     </TD>

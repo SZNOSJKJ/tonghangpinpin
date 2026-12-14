@@ -50,6 +50,7 @@ export const GET = handle(async (req) => {
           shipment: {
             include: {
               channel: { include: { forwarder: true, country: true } },
+              receivingCity: true,
               originCity: true,
             },
           },
@@ -80,8 +81,10 @@ export const GET = handle(async (req) => {
         channelName: match.parties[0]?.shipment.channel.name ?? null,
         forwarderName: match.parties[0]?.shipment.channel.forwarder.name ?? null,
         countryName: match.parties[0]?.shipment.channel.country.nameCn ?? null,
-        originCityLabel: match.parties[0]
-          ? `${match.parties[0].shipment.originCity.province} · ${match.parties[0].shipment.originCity.nameCn}`
+        receivingCityLabel: match.parties[0]
+          ? match.parties[0].shipment.receivingCity?.name ??
+            match.parties[0].shipment.originCity?.nameCn ??
+            "未填写"
           : null,
         insurance: match.insurance,
       };

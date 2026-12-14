@@ -9,16 +9,17 @@ type DecimalLike = { toString(): string } | string | number;
 export interface ShipmentLike {
   id: string;
   pieces: number;
-  lengthCm: DecimalLike;
-  widthCm: DecimalLike;
-  heightCm: DecimalLike;
+  /** 长宽高仅为旧数据保留，新发布流程不再填报 */
+  lengthCm?: DecimalLike | null;
+  widthCm?: DecimalLike | null;
+  heightCm?: DecimalLike | null;
   grossWeightKg: DecimalLike;
   volumeWeightKg: DecimalLike;
   chargeableKg: DecimalLike;
-  departDate: Date;
+  departDate: Date | null;
   deadline: Date | null;
   status: string;
-  originCityId: string;
+  originCityId: string | null;
   countryId: string;
   channelId: string;
   port?: { code: string; nameCn: string } | null;
@@ -29,16 +30,13 @@ export interface PublicShipment {
   id: string;
   productName: string;
   pieces: number;
-  lengthCm: string;
-  widthCm: string;
-  heightCm: string;
   grossWeightKg: string;
   volumeWeightKg: string;
   chargeableKg: string;
-  departDate: string;
+  departDate: string | null;
   deadline: string | null;
   status: string;
-  originCityId: string;
+  originCityId: string | null;
   countryId: string;
   channelId: string;
   portCode: string | null;
@@ -59,13 +57,10 @@ export function toPublicShipment(shipment: ShipmentLike): PublicShipment {
     id: shipment.id,
     productName: PUBLIC_PRODUCT_NAME,
     pieces: shipment.pieces,
-    lengthCm: dec(shipment.lengthCm),
-    widthCm: dec(shipment.widthCm),
-    heightCm: dec(shipment.heightCm),
     grossWeightKg: dec(shipment.grossWeightKg),
     volumeWeightKg: dec(shipment.volumeWeightKg),
     chargeableKg: dec(shipment.chargeableKg),
-    departDate: shipment.departDate.toISOString(),
+    departDate: shipment.departDate ? shipment.departDate.toISOString() : null,
     deadline: shipment.deadline ? shipment.deadline.toISOString() : null,
     status: shipment.status,
     originCityId: shipment.originCityId,
@@ -83,7 +78,7 @@ export interface PublicShipmentCard extends PublicShipment {
   forwarderId: string;
   forwarderName: string;
   countryName: string;
-  originCityLabel: string;
+  receivingCityLabel: string;
   warehouseCode: string | null;
   cargoType: "BULKY" | "HEAVY";
   estimate?: {
@@ -102,7 +97,7 @@ interface ShipmentCardMeta {
   forwarderId: string;
   forwarderName: string;
   countryName: string;
-  originCityLabel: string;
+  receivingCityLabel: string;
   warehouseCode?: string | null;
   cargoType: "BULKY" | "HEAVY";
   estimate?: {
@@ -126,7 +121,7 @@ export function toPublicShipmentCard(
     forwarderId: meta.forwarderId,
     forwarderName: meta.forwarderName,
     countryName: meta.countryName,
-    originCityLabel: meta.originCityLabel,
+    receivingCityLabel: meta.receivingCityLabel,
     warehouseCode: meta.warehouseCode ?? null,
     cargoType: meta.cargoType,
     estimate: meta.estimate ?? null,

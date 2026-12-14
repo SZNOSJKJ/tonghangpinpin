@@ -19,14 +19,14 @@ interface MarketItem {
   chargeableKg: string;
   grossWeightKg: string;
   volumeWeightKg: string;
-  departDate: string;
+  departDate: string | null;
   deadline: string | null;
   channelName: string;
   channelTransitDays: string | null;
   forwarderId: string;
   forwarderName: string;
   countryName: string;
-  originCityLabel: string;
+  receivingCityLabel: string;
   warehouseCode: string | null;
   portName: string | null;
   cargoType: "BULKY" | "HEAVY";
@@ -86,7 +86,7 @@ interface MyShipment {
   status: string;
   channel: { id: string; name: string };
   country: { nameCn: string };
-  originCity: { nameCn: string };
+  receivingCity: { name: string } | null;
 }
 
 const EMPTY_FILTERS = {
@@ -317,7 +317,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
               emptyLabel="不选择（仅浏览）"
               options={myShipments.map((shipment) => ({
                 value: shipment.id,
-                label: `${shipment.productName} · ${shipment.originCity.nameCn} → ${shipment.country.nameCn} · ${shipment.channel.name}`,
+                label: `${shipment.productName} · ${shipment.receivingCity?.name ?? "未填写"} → ${shipment.country.nameCn} · ${shipment.channel.name}`,
               }))}
             />
           </Field>
@@ -451,7 +451,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
                       </Badge>
                     </div>
                     <CardTitle className="mt-2 text-sm">
-                      {item.originCityLabel} → {item.countryName}
+                      {item.receivingCityLabel} → {item.countryName}
                       {amazonFast && item.warehouseCode ? ` · ${item.warehouseCode}` : ""}
                       {item.portName ? ` · ${item.portName}` : ""}
                     </CardTitle>
@@ -565,7 +565,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
         {applying ? (
           <div className="space-y-3 text-sm">
             <p>
-              {applying.originCityLabel} → {applying.countryName}
+              {applying.receivingCityLabel} → {applying.countryName}
               {applying.portName ? ` · ${applying.portName}` : ""} · {applying.channelName}
             </p>
             <p className="hint">对方货件计费重 {kg(applying.chargeableKg)}</p>
