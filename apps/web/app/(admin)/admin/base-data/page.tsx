@@ -318,18 +318,36 @@ export default function BaseDataPage() {
   }
 
   async function createDestinationCity() {
-    const name = destCityName.trim();
-    if (name.length < 2) {
-      setError("城市名称至少 2 个字");
+    // 每行一个城市，也支持逗号/分号分隔；城市名可含空格（如 Los Angeles）
+    const names = destCityName
+      .split(/[\n,，、;；]+/)
+      .map((name) => name.trim())
+      .filter(Boolean);
+    if (names.length === 0) {
+      setError("请填写城市名称");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await apiFetch("/api/destination-cities", { method: "POST", body: JSON.stringify({ name }) });
-      setDestCityName("");
-      setNotice("目的地城市已新增，美国同城卡派拼单筛选即可选择");
+      const result = await apiFetch<{ created: number; skipped: string[]; invalid: string[] }>(
+        "/api/destination-cities/bulk",
+        { method: "POST", body: JSON.stringify({ names }) },
+      );
+      const parts = [`已新增 ${result.created} 个目的地城市`];
+      if (result.skipped.length > 0) parts.push(`${result.skipped.length} 个已存在已跳过`);
+      if (result.invalid.length > 0) {
+        const preview = result.invalid.slice(0, 5).join("、") + (result.invalid.length > 5 ? " 等" : "");
+        parts.push(`${result.invalid.length} 个不是英文城市名未创建（${preview}）`);
+      }
+      const message = parts.join("；");
       await load();
+      if (result.created === 0) {
+        setError(message);
+      } else {
+        setDestCityName("");
+        setNotice(message);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -633,19 +651,25 @@ export default function BaseDataPage() {
               <CardHeader>
                 <CardTitle>美国目的地城市（{destinationCities.length}）</CardTitle>
                 <CardDescription>
-                  后台单独维护，用于美国同城卡派拼单的「目的地城市」筛选，与港口配置无关
+                  后台单独维护，全英文录入；用于美国同城卡派拼单的「目的地城市」筛选，与港口配置无关
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="flex gap-2">
-                  <Input
+                <div className="space-y-2">
+                  <Textarea
+                    rows={4}
                     value={destCityName}
                     onChange={(event) => setDestCityName(event.target.value)}
-                    placeholder="如：洛杉矶"
+                    placeholder={"Los Angeles\nLong Beach\nNew York"}
                   />
-                  <Button size="sm" disabled={busy} onClick={() => void createDestinationCity()}>
-                    新增
-                  </Button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      每行一个，也支持逗号或分号分隔（如 Los Angeles, Long Beach）
+                    </span>
+                    <Button size="sm" disabled={busy} onClick={() => void createDestinationCity()}>
+                      批量新增
+                    </Button>
+                  </div>
                 </div>
                 {destinationCities.length === 0 ? (
                   <p className="text-sm text-muted-foreground">还没有目的地城市，先新增一个。</p>

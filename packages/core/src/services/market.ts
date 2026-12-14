@@ -67,7 +67,10 @@ export async function searchMarket(params: MarketSearchParams) {
       ...(params.channelId ? { channelId: params.channelId } : {}),
       ...(params.warehouseId ? { warehouseId: params.warehouseId } : {}),
       ...(params.portId ? { portId: params.portId } : {}),
-      ...(params.city ? { port: { city: params.city } } : {}),
+      // 目的地城市：兼容中文城市名与港口英文名（后台字典按英文维护）
+      ...(params.city
+        ? { port: { OR: [{ city: params.city }, { nameEn: { equals: params.city, mode: "insensitive" } }] } }
+        : {}),
       ...(params.departFrom ? { departDate: { gte: params.departFrom } } : {}),
       ...(params.departTo ? { departDate: { lte: params.departTo } } : {}),
       ...(params.deadlineWithinDays
