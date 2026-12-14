@@ -196,7 +196,8 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
         const [countryData, channelData, shipmentData, portData, warehouseData, cityData, destinationData, forwarderData] =
           await Promise.all([
             apiFetch<Country[]>("/api/countries"),
-            apiFetch<Channel[]>("/api/channels"),
+            // 渠道下拉只展示当前用户自己上传价格表的渠道
+            apiFetch<Channel[]>("/api/channels?mine=1"),
             apiFetch<MyShipment[]>("/api/shipments?status=PENDING_REVIEW"),
             apiFetch<Port[]>("/api/ports"),
             apiFetch<Warehouse[]>("/api/warehouses"),

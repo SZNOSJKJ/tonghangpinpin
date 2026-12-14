@@ -284,7 +284,8 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
     void (async () => {
       try {
         const [channelData, priceData, warehouseData] = await Promise.all([
-          apiFetch<Channel[]>("/api/channels"),
+          // 发布货件只允许选择自己上传价格表的渠道
+          apiFetch<Channel[]>("/api/channels?mine=1"),
           apiFetch<PriceList[]>("/api/price-lists?scope=mine"),
           apiFetch<Warehouse[]>("/api/warehouses"),
         ]);

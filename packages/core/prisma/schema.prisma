@@ -221,6 +221,8 @@ model Channel {
   divisor     Decimal     @db.Decimal(10, 2)
   transitDays String?
   source      String      @default("PLATFORM")
+  // 卖家自建渠道的归属人，用于筛选条件只展示自己录入的渠道
+  submittedBy String?
   priceTiers  Json?
   active      Boolean     @default(false)
   createdAt   DateTime    @default(now())
@@ -228,6 +230,7 @@ model Channel {
   shipments   Shipment[]
 
   @@unique([forwarderId, name, countryId])
+  @@index([submittedBy])
 }
 
 model PriceList {

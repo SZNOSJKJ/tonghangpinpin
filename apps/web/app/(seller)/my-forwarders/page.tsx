@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, errorMessage } from "@core/client";
 import { formatDate } from "@core/constants";
-import { Alert, Empty, Spinner } from "@/components/ui/misc";
+import { Alert, Dialog, Empty, Select, Spinner } from "@/components/ui/misc";
 import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,10 +22,22 @@ interface ForwarderRow {
   createdAt: string;
 }
 
+interface Country {
+  id: string;
+  nameCn: string;
+}
+
 const STATUS_LABELS: Record<string, string> = {
   PENDING: "待审核",
   APPROVED: "已通过",
   REJECTED: "已驳回",
+};
+
+const EMPTY_CHANNEL_FORM = {
+  forwarderId: "",
+  countryId: "",
+  name: "",
+  divisor: "6000",
 };
 
 export default function MyForwardersPage() {
@@ -35,6 +47,11 @@ export default function MyForwardersPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", contact: "", remark: "" });
   const [busy, setBusy] = useState(false);
+
+  const [channelOpen, setChannelOpen] = useState(false);
+  const [channelBusy, setChannelBusy] = useState(false);
+  const [countries, setCountries] = useState<Country[]>([]);
+  const [channelForm, setChannelForm] = useState(EMPTY_CHANNEL_FORM);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -51,6 +68,12 @@ export default function MyForwardersPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void apiFetch<Country[]>("/api/countries")
+      .then(setCountries)
+      .catch(() => setCountries([]));
+  }, []);
 
   async function submit() {
     setBusy(true);
@@ -75,13 +98,49 @@ export default function MyForwardersPage() {
     }
   }
 
+  function patchChannel(key: "forwarderId" | "countryId" | "name" | "divisor", value: string) {
+    setChannelForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function submitChannel() {
+    setChannelBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch("/api/channels", {
+        method: "POST",
+        body: JSON.stringify({
+          forwarderId: channelForm.forwarderId,
+          countryId: channelForm.countryId,
+          name: channelForm.name,
+          divisor: Number(channelForm.divisor),
+        }),
+      });
+      setChannelOpen(false);
+      setChannelForm(EMPTY_CHANNEL_FORM);
+      setNotice("渠道已录入并启用，可在拼单广场与发布货件的筛选条件中选择");
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setChannelBusy(false);
+    }
+  }
+
+  const selectableForwarders = rows.filter((row) => row.status !== "REJECTED");
+  const channelValid =
+    Boolean(channelForm.forwarderId && channelForm.countryId) && channelForm.name.trim().length >= 2;
+
   return (
     <div className="page-shell space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">我的货代</h1>
-        <p className="hint mt-1">
-          平台货代库中没有的货代，可在此提交；平台审核通过后统一加入公共货代库，由平台配置渠道。
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">我的货代</h1>
+          <p className="hint mt-1">
+            平台货代库中没有的货代，可在此提交；审核通过后加入公共货代库。也可直接为自己提交的货代录入渠道，录入后即可在拼单广场与发布货件中选择。
+          </p>
+        </div>
+        <Button onClick={() => setChannelOpen(true)}>新增货代渠道</Button>
       </div>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -127,7 +186,7 @@ export default function MyForwardersPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">我提交的货代</CardTitle>
-          <CardDescription>审核通过后即可在平台渠道中看到该货代</CardDescription>
+          <CardDescription>审核通过后再录入渠道更稳妥；自己录入的渠道会立即出现在筛选条件中</CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -144,6 +203,7 @@ export default function MyForwardersPage() {
                     <TH>货代名称</TH>
                     <TH>联系人</TH>
                     <TH>状态</TH>
+                    <TH>渠道数</TH>
                     <TH>说明 / 驳回原因</TH>
                     <TH>提交时间</TH>
                   </TR>
@@ -156,6 +216,7 @@ export default function MyForwardersPage() {
                       <TD>
                         <StatusBadge status={row.status} label={STATUS_LABELS[row.status] ?? row.status} />
                       </TD>
+                      <TD className="text-xs tabular-nums">{row.channels}</TD>
                       <TD className="max-w-[260px] text-xs text-muted-foreground">{row.remark ?? "-"}</TD>
                       <TD className="text-xs">{formatDate(row.createdAt)}</TD>
                     </TR>
@@ -166,6 +227,68 @@ export default function MyForwardersPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={channelOpen}
+        title="新增货代渠道"
+        onClose={() => setChannelOpen(false)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setChannelOpen(false)}>
+              取消
+            </Button>
+            <Button disabled={channelBusy || !channelValid} onClick={submitChannel}>
+              {channelBusy ? "保存中…" : "保存并启用"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {selectableForwarders.length === 0 ? (
+            <Alert tone="warning">请先在上方提交货代，提交后即可为其录入渠道。</Alert>
+          ) : null}
+          <Field label="货代">
+            <Select value={channelForm.forwarderId} onChange={(event) => patchChannel("forwarderId", event.target.value)}>
+              <option value="">请选择</option>
+              {selectableForwarders.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                  {row.status === "APPROVED" ? "" : "（待审核）"}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="目的国">
+            <Select value={channelForm.countryId} onChange={(event) => patchChannel("countryId", event.target.value)}>
+              <option value="">请选择</option>
+              {countries.map((country) => (
+                <option key={country.id} value={country.id}>
+                  {country.nameCn}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="渠道名称">
+              <Input
+                value={channelForm.name}
+                onChange={(event) => patchChannel("name", event.target.value)}
+                placeholder="美森快船-美国"
+              />
+            </Field>
+            <Field label="计抛系数">
+              <Input
+                type="number"
+                value={channelForm.divisor}
+                onChange={(event) => patchChannel("divisor", event.target.value)}
+              />
+            </Field>
+          </div>
+          <p className="hint">
+            保存后渠道立即启用，可在「拼单广场」与「发布货件」的渠道筛选中选择；价格档位在上传价格表后由系统补齐。
+          </p>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -2,11 +2,19 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@core/db";
 import { handle, ok, parseJson, ApiError } from "@core/api";
-import { requireRole } from "@core/auth";
+import { requireRole, requireUser } from "@core/auth";
 
-export const GET = handle(async () => {
+export const GET = handle(async (req) => {
+  // mine=1：只返回当前用户自己录入的渠道（自建渠道或自己上传价格表对应的渠道）
+  const mine = new URL(req.url).searchParams.get("mine") === "1";
+  const user = mine ? await requireUser() : null;
   const channels = await prisma.channel.findMany({
-    where: { active: true },
+    where: user
+      ? {
+          active: true,
+          OR: [{ submittedBy: user.id }, { priceLists: { some: { uploadedBy: user.id } } }],
+        }
+      : { active: true },
     orderBy: [{ country: { nameCn: "asc" } }, { name: "asc" }],
     include: {
       country: { select: { id: true, nameCn: true, code: true } },
@@ -41,6 +49,7 @@ const createSchema = z.object({
   name: z.string().trim().min(2).max(60),
   divisor: z.coerce.number().min(1000).max(20000),
   transitDays: z.string().trim().max(30).optional(),
+  // 卖家自建渠道可暂不填价格档位，发布前上传价格表后由系统补齐
   priceTiers: z
     .array(
       z.object({
@@ -49,11 +58,12 @@ const createSchema = z.object({
         unitPrice: z.coerce.number().positive(),
       }),
     )
-    .min(1),
+    .min(1)
+    .optional(),
 });
 
 export const POST = handle(async (req) => {
-  const admin = await requireRole(["ADMIN"]);
+  const user = await requireRole(["ADMIN", "SELLER"]);
   const body = createSchema.parse(await parseJson(req));
 
   const [forwarder, country] = await Promise.all([
@@ -61,10 +71,22 @@ export const POST = handle(async (req) => {
     prisma.country.findUnique({ where: { id: body.countryId } }),
   ]);
   if (!forwarder) throw new ApiError(404, "FORWARDER_NOT_FOUND", "货代不存在");
-  if (!forwarder.status || forwarder.status !== "APPROVED") {
+  if (!country) throw new ApiError(404, "COUNTRY_NOT_FOUND", "目的国不存在");
+
+  const isSeller = user.role === "SELLER";
+  if (isSeller) {
+    // 卖家只能给自己提交的货代录入渠道
+    if (forwarder.submittedBy !== user.id) {
+      throw new ApiError(403, "FORWARDER_NOT_OWNED", "只能为自己提交的货代录入渠道");
+    }
+  } else if (forwarder.status !== "APPROVED") {
     throw new ApiError(422, "FORWARDER_NOT_APPROVED", "货代未过审，不能创建渠道");
   }
-  if (!country) throw new ApiError(404, "COUNTRY_NOT_FOUND", "目的国不存在");
+
+  const existed = await prisma.channel.findFirst({
+    where: { forwarderId: body.forwarderId, countryId: body.countryId, name: body.name },
+  });
+  if (existed) throw new ApiError(409, "CHANNEL_EXISTS", "该货代下已存在同名渠道");
 
   const channel = await prisma.channel.create({
     data: {
@@ -74,8 +96,10 @@ export const POST = handle(async (req) => {
       divisor: body.divisor.toFixed(2),
       transitDays: body.transitDays ?? null,
       source: "MANUAL",
-      priceTiers: body.priceTiers as unknown as Prisma.InputJsonValue,
-      active: false,
+      submittedBy: user.id,
+      ...(body.priceTiers ? { priceTiers: body.priceTiers as unknown as Prisma.InputJsonValue } : {}),
+      // 卖家自建渠道直接启用，便于在拼单广场与发布货件中选用；平台渠道仍由管理员审核后启用
+      active: isSeller,
     },
   });
 
