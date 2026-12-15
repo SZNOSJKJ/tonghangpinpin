@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Select, Alert, Empty, Spinner } from "@/components/ui/misc";
+import { Select, Alert, Dialog, Empty, Spinner } from "@/components/ui/misc";
 import { brand } from "@/config/brand";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { StatusBadge } from "@/components/ui/badge";
@@ -25,6 +25,15 @@ interface Channel {
   divisor: string;
   transitDays: string | null;
   weightBands: { minKg: number; maxKg: number | null }[];
+}
+interface MyPriceList {
+  id: string;
+  version: number;
+  status: string;
+  parseStatus: string;
+  effectiveAt: string;
+  createdAt: string;
+  forwarder: { id: string; name: string } | null;
 }
 interface Port {
   id: string;
@@ -90,6 +99,12 @@ interface ShipmentRow {
   match: { id: string; code: string; status: string; savingTotal: string } | null;
 }
 
+const PRICE_LIST_STATUS_LABELS: Record<string, string> = {
+  PENDING: "待审核",
+  APPROVED: "已过审",
+  REJECTED: "已驳回",
+};
+
 const initialForm = {
   forwarderId: "",
   channelId: "",
@@ -133,7 +148,7 @@ export default function ShipmentsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">我的货件</h1>
-          <p className="hint mt-1">发布货件后即刻进入拼单广场，等待同线路卖家匹配，无需人工审核</p>
+          <p className="hint mt-1">发布货件后等待同线路卖家匹配；价格表过审后货件才会在拼单广场展示</p>
         </div>
         <Button onClick={() => setTab(tab === "create" ? "list" : "create")} variant={tab === "create" ? "outline" : "default"}>
           {tab === "create" ? "返回列表" : "发布新货件"}
@@ -149,6 +164,7 @@ export default function ShipmentsPage() {
         </TabsList>
 
         <TabsContent value="list" className="mt-4">
+          <div className="space-y-6">
           {loading ? (
             <div className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
               <Spinner /> 加载中…
@@ -216,6 +232,9 @@ export default function ShipmentsPage() {
               </Table>
             </TableWrap>
           )}
+
+          <PriceListPanel />
+          </div>
         </TabsContent>
 
         <TabsContent value="create" className="mt-4">
@@ -733,6 +752,148 @@ function CreateShipmentForm({ firstPublish, onCreated }: { firstPublish: boolean
           </div>
         ) : null}
       </CardContent>
+    </Card>
+  );
+}
+
+function PriceListPanel() {
+  const [lists, setLists] = useState<MyPriceList[]>([]);
+  const [forwarders, setForwarders] = useState<{ id: string; name: string }[]>([]);
+  const [open, setOpen] = useState(false);
+  const [forwarderId, setForwarderId] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [list, channelData] = await Promise.all([
+        apiFetch<MyPriceList[]>("/api/price-lists?scope=mine"),
+        apiFetch<Channel[]>("/api/channels?mine=1"),
+      ]);
+      setLists(list);
+      // 可选代理来自自己可用渠道所属货代，与发布货件的代理选项一致
+      const unique = new Map<string, { id: string; name: string }>();
+      channelData.forEach((channel) => unique.set(channel.forwarderId, { id: channel.forwarderId, name: channel.forwarderName }));
+      setForwarders([...unique.values()]);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function upload() {
+    if (!file || !forwarderId) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      data.append("forwarderId", forwarderId);
+      await apiFetch("/api/price-lists", { method: "POST", body: data });
+      setMessage("上传成功，已进入运营审核队列；审核通过并关联渠道后，该渠道货件才会在拼单广场展示");
+      setFile(null);
+      setForwarderId("");
+      setOpen(false);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-start justify-between space-y-0">
+        <div>
+          <CardTitle className="text-sm">我的价格表</CardTitle>
+          <CardDescription>上传后由运营审核；只有已过审价格表对应的货件才会出现在拼单广场</CardDescription>
+        </div>
+        <Button variant="outline" onClick={() => setOpen(true)}>
+          上传价格表
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        {message ? <Alert tone="success">{message}</Alert> : null}
+        {lists.length === 0 ? (
+          <Empty>还没有上传价格表；上传并通过审核后，该渠道的货件才能进入拼单广场</Empty>
+        ) : (
+          <TableWrap>
+            <Table>
+              <THead>
+                <TR>
+                  <TH>代理</TH>
+                  <TH>开始生效日期</TH>
+                  <TH>审核状态</TH>
+                  <TH>解析</TH>
+                  <TH>上传时间</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {lists.map((list) => (
+                  <TR key={list.id}>
+                    <TD>{list.forwarder?.name ?? "未关联代理"}</TD>
+                    <TD className="text-xs">{formatDate(list.effectiveAt)}</TD>
+                    <TD>
+                      <StatusBadge
+                        status={list.status}
+                        label={PRICE_LIST_STATUS_LABELS[list.status] ?? list.status}
+                      />
+                    </TD>
+                    <TD className="text-xs">{list.parseStatus}</TD>
+                    <TD className="text-xs">{formatDate(list.createdAt)}</TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </TableWrap>
+        )}
+      </CardContent>
+
+      <Dialog
+        open={open}
+        title="上传价格表"
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              取消
+            </Button>
+            <Button disabled={!file || !forwarderId || busy} onClick={upload}>
+              {busy ? "上传中…" : "上传"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="对应代理" hint="价格表按代理上传，运营审核时会关联到具体渠道">
+            <Select value={forwarderId} onChange={(event) => setForwarderId(event.target.value)}>
+              <option value="">请选择代理</option>
+              {forwarders.map((forwarder) => (
+                <option key={forwarder.id} value={forwarder.id}>
+                  {forwarder.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="价格表文件" hint="支持 TXT / CSV / XLSX / XLS / PDF，最大 20MB">
+            <input
+              type="file"
+              accept=".txt,.csv,.xlsx,.xls,.pdf"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              className="block w-full text-sm"
+            />
+          </Field>
+          <Alert tone="info">同一份文件不能重复上传；解析出的渠道草案由运营在「渠道草案」中确认。</Alert>
+        </div>
+      </Dialog>
     </Card>
   );
 }

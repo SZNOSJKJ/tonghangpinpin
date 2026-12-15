@@ -25,6 +25,7 @@ export const GET = handle(async (req) => {
     take: 100,
     include: {
       channel: { select: { id: true, name: true, active: true } },
+      forwarder: { select: { id: true, name: true } },
       drafts: { select: { id: true, name: true, status: true, riskFlag: true, fingerprint: true } },
     },
   });
@@ -40,6 +41,7 @@ export const GET = handle(async (req) => {
       effectiveAt: list.effectiveAt.toISOString(),
       createdAt: list.createdAt.toISOString(),
       channel: list.channel,
+      forwarder: list.forwarder,
       drafts: list.drafts,
       parsedJson: list.parsedJson,
     })),
@@ -53,9 +55,10 @@ export const POST = handle(async (req) => {
   });
 
   const file = form.get("file");
+  const forwarderId = String(form.get("forwarderId") ?? "");
   const channelId = String(form.get("channelId") ?? "");
   if (!(file instanceof File)) throw new ApiError(400, "FILE_REQUIRED", "请选择价格表文件");
-  if (!channelId) throw new ApiError(422, "CHANNEL_REQUIRED", "请选择价格表对应渠道");
+  if (!forwarderId) throw new ApiError(422, "FORWARDER_REQUIRED", "请选择价格表对应代理");
   if (file.size > MAX_BYTES) throw new ApiError(413, "FILE_TOO_LARGE", "文件不能超过 20MB");
 
   const ext = path.extname(file.name).toLowerCase();
@@ -63,11 +66,17 @@ export const POST = handle(async (req) => {
     throw new ApiError(415, "UNSUPPORTED_FILE_TYPE", "仅支持 TXT / CSV / XLSX / XLS / PDF");
   }
 
-  const channel = await prisma.channel.findUnique({
-    where: { id: channelId },
-    include: { country: true, forwarder: true },
-  });
-  if (!channel || !channel.active) throw new ApiError(422, "CHANNEL_INACTIVE", "渠道不存在或已下线");
+  const forwarder = await prisma.forwarder.findUnique({ where: { id: forwarderId } });
+  if (!forwarder) throw new ApiError(422, "FORWARDER_NOT_FOUND", "代理不存在");
+
+  // 价格表按代理上传，渠道留空，由运营审核时关联
+  const channel = channelId
+    ? await prisma.channel.findUnique({ where: { id: channelId }, include: { country: true, forwarder: true } })
+    : null;
+  if (channelId && (!channel || !channel.active)) throw new ApiError(422, "CHANNEL_INACTIVE", "渠道不存在或已下线");
+  if (channel && channel.forwarderId !== forwarder.id) {
+    throw new ApiError(422, "CHANNEL_FORWARDER_MISMATCH", "所选渠道不属于该代理");
+  }
 
   const bytes = Buffer.from(await file.arrayBuffer());
   const fileHash = createHash("sha256").update(bytes).digest("hex");
@@ -95,7 +104,8 @@ export const POST = handle(async (req) => {
 
   const priceList = await prisma.priceList.create({
     data: {
-      channelId: channel.id,
+      channelId: channel?.id ?? null,
+      forwarderId: forwarder.id,
       filePath: uploadRef("pricelists", safeName),
       fileHash,
       source: user.role === "ADMIN" ? "PLATFORM" : "SELLER",
@@ -119,7 +129,7 @@ export const POST = handle(async (req) => {
         data: {
           priceListId: priceList.id,
           forwarderName: draft.forwarderName,
-          name: draft.name ?? `${channel.name}（待确认）`,
+          name: draft.name ?? `${forwarder.name}（待确认）`,
           countryName: draft.countryName,
           divisor: draft.divisor,
           transitDays: draft.transitDays,
@@ -166,7 +176,8 @@ export const POST = handle(async (req) => {
     targetType: "PriceList",
     targetId: priceList.id,
     detail: {
-      channelId: channel.id,
+      channelId: channel?.id ?? null,
+      forwarderId: forwarder.id,
       fileHash,
       draftCount: drafts.length,
       parseError,

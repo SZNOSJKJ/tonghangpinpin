@@ -231,6 +231,7 @@ model Forwarder {
   submittedBy String?
   remark      String?
   channels    Channel[]
+  priceLists  PriceList[]
   createdAt   DateTime    @default(now())
 }
 
@@ -267,6 +268,8 @@ model PriceList {
   id          String         @id @default(cuid())
   channelId   String?
   channel     Channel?       @relation(fields: [channelId], references: [id])
+  forwarderId String?
+  forwarder   Forwarder?     @relation(fields: [forwarderId], references: [id])
   filePath    String
   fileHash    String         @unique
   source      String         @default("SELLER")

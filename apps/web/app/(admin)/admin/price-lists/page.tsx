@@ -22,6 +22,7 @@ interface PriceListRow {
   effectiveAt: string;
   createdAt: string;
   channel: { id: string; name: string; active: boolean } | null;
+  forwarder: { id: string; name: string } | null;
   drafts: { id: string; name: string | null; status: string; riskFlag: string | null; fingerprint: string }[];
   parsedJson: unknown;
 }
@@ -94,7 +95,7 @@ export default function PriceListReviewPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">价格表审核</h1>
-          <p className="hint mt-1">审核通过后卖家方可使用该价格表发布货件；解析草案请前往「渠道草案」确认</p>
+          <p className="hint mt-1">审核通过后该渠道货件才会在拼单广场展示；解析草案请前往「渠道草案」确认</p>
         </div>
         <Button variant="outline" asChild>
           <Link href="/admin/channel-drafts">前往渠道草案</Link>
@@ -117,7 +118,8 @@ export default function PriceListReviewPage() {
               <CardHeader className="flex-row items-start justify-between space-y-0">
                 <div>
                   <CardTitle className="text-sm">
-                    {row.channel?.name ?? "未关联渠道"} · v{row.version}
+                    {row.forwarder?.name ?? "未关联代理"} ·{" "}
+                    {row.channel ? row.channel.name : "待关联渠道"} · v{row.version}
                   </CardTitle>
                   <CardDescription>
                     上传于 {formatDateTime(row.createdAt)} · 解析状态 {row.parseStatus}
@@ -207,7 +209,11 @@ export default function PriceListReviewPage() {
               取消
             </Button>
             <Button
-              disabled={busy || (review?.action === "REJECT" && reason.trim().length < 2)}
+              disabled={
+                busy ||
+                (review?.action === "REJECT" && reason.trim().length < 2) ||
+                (review?.action === "APPROVE" && !channelId)
+              }
               onClick={submitReview}
             >
               {busy ? "提交中…" : "确认"}
@@ -217,7 +223,7 @@ export default function PriceListReviewPage() {
       >
         {review?.action === "APPROVE" ? (
           <div className="space-y-3">
-            <Field label="关联渠道" hint="价格表必须挂到渠道后才能用于发布货件">
+            <Field label="关联渠道" hint="价格表必须挂到渠道上，过审后该渠道货件才会进入拼单广场">
               <Select value={channelId} onChange={(event) => setChannelId(event.target.value)}>
                 <option value="">请选择渠道</option>
                 {channels.map((channel) => (
@@ -227,7 +233,7 @@ export default function PriceListReviewPage() {
                 ))}
               </Select>
             </Field>
-            <Alert tone="info">通过后卖家即可在发布货件时选用该价格表。</Alert>
+            <Alert tone="info">通过后该渠道货件即可在拼单广场展示与发起拼单。</Alert>
           </div>
         ) : (
           <div className="space-y-3">
