@@ -56,6 +56,34 @@ export async function searchMarket(params: MarketSearchParams) {
   if (params.forwarderId) channelWhere.forwarderId = params.forwarderId;
   if (usSameCity) channelWhere.country = { code: "US" };
 
+  // 多组 OR 条件统一收进 AND，避免互相覆盖
+  const andFilters: Prisma.ShipmentWhereInput[] = [];
+  // 类目推送：未推送（空数组）的货件在所有类目可见，推送过的只出现在所选类目
+  if (params.marketType) {
+    andFilters.push({
+      OR: [{ markets: { isEmpty: true } }, { markets: { has: params.marketType } }],
+    });
+  }
+  if (params.city) {
+    andFilters.push({
+      OR: [
+        { destinationCity: params.city },
+        { port: { OR: [{ city: params.city }, { nameEn: { equals: params.city, mode: "insensitive" } }] } },
+      ],
+    });
+  }
+  if (keyword) {
+    andFilters.push({
+      OR: [
+        { channel: { name: { contains: keyword } } },
+        { channel: { forwarder: { name: { contains: keyword } } } },
+        { receivingCity: { name: { contains: keyword } } },
+        { originCity: { nameCn: { contains: keyword } } },
+        { channel: { country: { nameCn: { contains: keyword } } } },
+      ],
+    });
+  }
+
   const candidates = await prisma.shipment.findMany({
     where: {
       status: "PENDING_REVIEW",
@@ -68,19 +96,6 @@ export async function searchMarket(params: MarketSearchParams) {
       ...(params.channelId ? { channelId: params.channelId } : {}),
       ...(params.warehouseId ? { warehouseId: params.warehouseId } : {}),
       ...(params.portId ? { portId: params.portId } : {}),
-      // 目的地城市：优先按货件填报值匹配，兼容旧数据回落到港口城市/英文名
-      ...(params.city
-        ? {
-            AND: [
-              {
-                OR: [
-                  { destinationCity: params.city },
-                  { port: { OR: [{ city: params.city }, { nameEn: { equals: params.city, mode: "insensitive" } }] } },
-                ],
-              },
-            ],
-          }
-        : {}),
       ...(params.departFrom ? { departDate: { gte: params.departFrom } } : {}),
       ...(params.departTo ? { departDate: { lte: params.departTo } } : {}),
       ...(params.deadlineWithinDays
@@ -91,17 +106,7 @@ export async function searchMarket(params: MarketSearchParams) {
             },
           }
         : {}),
-      ...(keyword
-        ? {
-            OR: [
-              { channel: { name: { contains: keyword } } },
-              { channel: { forwarder: { name: { contains: keyword } } } },
-              { receivingCity: { name: { contains: keyword } } },
-              { originCity: { nameCn: { contains: keyword } } },
-              { channel: { country: { nameCn: { contains: keyword } } } },
-            ],
-          }
-        : {}),
+      ...(andFilters.length ? { AND: andFilters } : {}),
     },
     include: shipmentInclude,
     orderBy: { departDate: { sort: "asc", nulls: "last" } },

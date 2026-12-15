@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, Alert, Dialog, Empty, Spinner } from "@/components/ui/misc";
 import { brand } from "@/config/brand";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface Channel {
@@ -84,6 +84,7 @@ interface ShipmentRow {
   chargeableKg: string;
   originalFreight: string;
   status: string;
+  markets: string[];
   departDate: string | null;
   deadline: string | null;
   createdAt: string;
@@ -103,6 +104,18 @@ const PRICE_LIST_STATUS_LABELS: Record<string, string> = {
   APPROVED: "已过审",
   REJECTED: "已驳回",
 };
+
+/** 与拼单广场四个类目一一对应 */
+const MARKET_OPTIONS = [
+  { value: "STANDARD", label: "拼单广场（可选代理）", short: "拼单广场" },
+  { value: "US_SAME_CITY", label: "美国同城卡派拼单", short: "美国同城卡派" },
+  { value: "AMAZON_FAST", label: "亚马逊快拼", short: "亚马逊快拼" },
+  { value: "EXPRESS_FIRST_LEG", label: "快递派送头程拼单", short: "快递头程" },
+] as const;
+
+const MARKET_LABELS: Record<string, string> = Object.fromEntries(
+  MARKET_OPTIONS.map((item) => [item.value, item.short]),
+);
 
 const initialForm = {
   forwarderId: "",
@@ -125,6 +138,7 @@ export default function ShipmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState("list");
+  const [pushTarget, setPushTarget] = useState<ShipmentRow | null>(null);
 
   const loadRows = useCallback(async () => {
     setLoading(true);
@@ -209,6 +223,7 @@ export default function ShipmentsPage() {
                       <TH>原发货成本</TH>
                       <TH>截止时间</TH>
                       <TH>状态</TH>
+                      <TH>拼单类目</TH>
                       <TH>拼单</TH>
                     </TR>
                   </THead>
@@ -249,6 +264,28 @@ export default function ShipmentsPage() {
                           </p>
                         </TD>
                         <TD>
+                          <div className="flex max-w-[190px] flex-wrap gap-1">
+                            {row.markets.length === 0 ? (
+                              <Badge tone="muted">全部类目</Badge>
+                            ) : (
+                              row.markets.map((market) => (
+                                <Badge key={market} tone="default">
+                                  {MARKET_LABELS[market] ?? market}
+                                </Badge>
+                              ))
+                            )}
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="mt-1 h-7 px-2 text-xs"
+                            disabled={row.status !== "PENDING_REVIEW" && row.status !== "DRAFT"}
+                            onClick={() => setPushTarget(row)}
+                          >
+                            推送
+                          </Button>
+                        </TD>
+                        <TD>
                           {row.match ? (
                             <Link href={`/orders/${row.match.id}`} className="text-sm text-primary hover:underline">
                               {row.match.code}
@@ -279,7 +316,92 @@ export default function ShipmentsPage() {
           />
         </TabsContent>
       </Tabs>
+
+      {pushTarget ? (
+        <PushMarketsDialog
+          row={pushTarget}
+          onClose={() => setPushTarget(null)}
+          onSaved={() => {
+            setPushTarget(null);
+            void loadRows();
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function PushMarketsDialog({
+  row,
+  onClose,
+  onSaved,
+}: {
+  row: ShipmentRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [selected, setSelected] = useState<string[]>(row.markets);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = (value: string) =>
+    setSelected((prev) => (prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]));
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/shipments/${row.id}/push`, {
+        method: "POST",
+        body: JSON.stringify({ markets: selected }),
+      });
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title="推送到拼单广场"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button disabled={busy} onClick={save}>
+            {busy ? "推送中…" : "确认推送"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p className="hint">
+          「{row.productName}」可同时推送到多个类目；不勾选任何类目时，货件在所有类目可见。
+        </p>
+        <div className="space-y-2">
+          {MARKET_OPTIONS.map((option) => (
+            <label
+              key={option.value}
+              className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border/80 px-3 py-2.5 text-sm transition-colors hover:border-primary/40 hover:bg-accent/40"
+            >
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[hsl(var(--primary))]"
+                checked={selected.includes(option.value)}
+                onChange={() => toggle(option.value)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+      </div>
+    </Dialog>
   );
 }
 

@@ -24,6 +24,14 @@ enum ShipmentStatus {
   CLOSED
 }
 
+// 拼单广场类目：货件可被推送到一个或多个类目，未推送时默认全部类目可见
+enum MarketType {
+  STANDARD
+  US_SAME_CITY
+  AMAZON_FAST
+  EXPRESS_FIRST_LEG
+}
+
 enum MatchStatus {
   APPLYING
   CONFIRMED
@@ -327,6 +335,8 @@ model Shipment {
   departDate      DateTime?
   deadline        DateTime?
   status          ShipmentStatus @default(DRAFT)
+  // 已推送的拼单广场类目；为空表示未推送，默认在所有类目可见
+  markets         MarketType[]   @default([])
   termsVersion    String?
   termsAcceptedAt DateTime?
   createdAt       DateTime       @default(now())

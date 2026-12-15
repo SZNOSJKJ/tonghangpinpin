@@ -217,3 +217,44 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
     cargoType: chargeable.cargoType,
   };
 }
+
+export const MARKET_TYPES = ["STANDARD", "US_SAME_CITY", "AMAZON_FAST", "EXPRESS_FIRST_LEG"] as const;
+
+export const pushShipmentMarketsSchema = z.object({
+  /** 推送的拼单广场类目；传空数组表示取消推送（恢复全部类目可见） */
+  markets: z.array(z.enum(MARKET_TYPES)).max(MARKET_TYPES.length),
+});
+
+/** 把货件一键推送到指定拼单类目（可多选）；传空数组则恢复「全部类目可见」 */
+export async function pushShipmentMarkets(
+  userId: string,
+  shipmentId: string,
+  markets: (typeof MARKET_TYPES)[number][],
+) {
+  const shipment = await prisma.shipment.findUnique({
+    where: { id: shipmentId },
+    select: { userId: true, status: true },
+  });
+  if (!shipment) throw new ApiError(404, "SHIPMENT_NOT_FOUND", "货件不存在");
+  if (shipment.userId !== userId) throw new ApiError(403, "FORBIDDEN", "只能推送自己的货件");
+  if (shipment.status !== "PENDING_REVIEW" && shipment.status !== "DRAFT") {
+    throw new ApiError(409, "SHIPMENT_NOT_PUSHABLE", "只有待拼单的货件可以推送到拼单广场");
+  }
+
+  const updated = await prisma.shipment.update({
+    where: { id: shipmentId },
+    data: { markets },
+    select: { id: true, markets: true },
+  });
+
+  await writeAudit({
+    actorId: userId,
+    actorRole: "SELLER",
+    action: "SHIPMENT_MARKET_PUSHED",
+    targetType: "Shipment",
+    targetId: shipmentId,
+    detail: { markets },
+  });
+
+  return updated;
+}

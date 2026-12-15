@@ -42,6 +42,7 @@ export const GET = handle(async (req) => {
       originalFreight: shipment.originalFreight.toFixed(2),
       declaredValue: shipment.declaredValue?.toFixed(2) ?? null,
       status: shipment.status,
+      markets: shipment.markets,
       departDate: shipment.departDate?.toISOString() ?? null,
       deadline: shipment.deadline?.toISOString() ?? null,
       createdAt: shipment.createdAt.toISOString(),
