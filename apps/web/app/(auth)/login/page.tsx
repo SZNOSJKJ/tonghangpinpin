@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getProviders, signIn } from "next-auth/react";
@@ -23,6 +23,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [wechatEnabled, setWechatEnabled] = useState(false);
+  const [wechatWaiting, setWechatWaiting] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 仅当服务端配置了微信凭证（Provider 已注册）时才展示微信入口
   useEffect(() => {
@@ -30,6 +32,57 @@ export default function LoginPage() {
       .then((providers) => setWechatEnabled(Boolean(providers?.wechat)))
       .catch(() => undefined);
   }, []);
+
+  const stopWechatPolling = useCallback(() => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    setWechatWaiting(false);
+  }, []);
+
+  useEffect(() => stopWechatPolling, [stopWechatPolling]);
+
+  /** 微信扫码：弹窗内完成官方二维码授权，本页轮询登录态，成功后自动跳转 */
+  function loginWithWechat() {
+    if (!agreed) {
+      setError("请先阅读并勾选同意《用户服务协议》和《隐私政策》");
+      return;
+    }
+    const width = 520;
+    const height = 680;
+    const left = Math.max(window.screenX + (window.outerWidth - width) / 2, 0);
+    const top = Math.max(window.screenY + (window.outerHeight - height) / 2, 0);
+    const popup = window.open(
+      "/login/wechat",
+      "pinyunbao-wechat-login",
+      `width=${width},height=${height},left=${left},top=${top},noopener=no`,
+    );
+    if (!popup) {
+      // 弹窗被拦截时退化为整页跳转
+      void signIn("wechat", { callbackUrl: "/" });
+      return;
+    }
+    stopWechatPolling();
+    setWechatWaiting(true);
+    pollRef.current = setInterval(async () => {
+      if (popup.closed) {
+        stopWechatPolling();
+        return;
+      }
+      try {
+        const session = await fetch("/api/auth/session", { cache: "no-store" }).then((res) => res.json());
+        if (session?.user) {
+          stopWechatPolling();
+          popup.close();
+          router.push("/");
+          router.refresh();
+        }
+      } catch {
+        // 忽略轮询瞬时错误
+      }
+    }, 1200);
+  }
 
   function switchMode(next: LoginMode) {
     setMode(next);
@@ -197,13 +250,17 @@ export default function LoginPage() {
                   type="button"
                   variant="outline"
                   className="w-full"
-                  disabled={!agreed}
-                  onClick={() => signIn("wechat", { callbackUrl: "/" })}
+                  disabled={!agreed || wechatWaiting}
+                  onClick={loginWithWechat}
                 >
-                  微信扫码登录
+                  {wechatWaiting ? "等待微信扫码…" : "微信扫码登录"}
                 </Button>
                 {!agreed ? (
                   <p className="mt-2 text-xs text-muted-foreground">请先勾选同意协议后再使用微信登录</p>
+                ) : wechatWaiting ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    已打开微信扫码窗口，扫码确认后本页会自动登录
+                  </p>
                 ) : null}
               </>
             ) : null}

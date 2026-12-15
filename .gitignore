@@ -2,7 +2,10 @@ node_modules
 .next
 out
 .env
+.env.*
+!.env.example
 .env.local
+uploads
 apps/web/uploads
 packages/core/prisma/*.db
 tsconfig.tsbuildinfo
@@ -11,3 +14,5 @@ coverage
 .pgdata
 .screenshots
 *.log
+.DS_Store
+Thumbs.db
