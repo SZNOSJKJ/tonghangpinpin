@@ -9,10 +9,15 @@ import { Field } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { brand } from "@/config/brand";
+import { cn } from "@core/utils";
+
+type LoginMode = "email" | "phone";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState("");
+  const [mode, setMode] = useState<LoginMode>("email");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,8 +31,17 @@ export default function LoginPage() {
       .catch(() => undefined);
   }, []);
 
+  function switchMode(next: LoginMode) {
+    setMode(next);
+    setError(null);
+  }
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (mode === "phone" && !/^1\d{10}$/.test(phone.trim())) {
+      setError("请输入 11 位手机号");
+      return;
+    }
     if (!agreed) {
       setError("请先阅读并勾选同意《用户服务协议》和《隐私政策》");
       return;
@@ -35,14 +49,14 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     const result = await signIn("credentials", {
-      identifier,
+      identifier: mode === "email" ? email.trim() : phone.trim(),
       password,
       agreed: "true",
       redirect: false,
     });
     setLoading(false);
     if (!result || result.error) {
-      setError("邮箱 / 手机号或密码不正确");
+      setError(mode === "email" ? "邮箱或密码不正确" : "手机号或密码不正确");
       return;
     }
     router.push("/");
@@ -84,19 +98,61 @@ export default function LoginPage() {
         <div className="p-8 sm:p-12">
           <div className="mx-auto w-full max-w-sm">
             <h1 className="page-title">登录</h1>
-            <p className="page-subtitle">使用邮箱或手机号登录{brand.name}</p>
-            <form className="mt-8 space-y-5" onSubmit={onSubmit}>
+            <p className="page-subtitle">
+              {mode === "email" ? `使用邮箱登录${brand.name}` : `使用手机号登录${brand.name}`}
+            </p>
+            <form className="mt-7 space-y-5" onSubmit={onSubmit}>
               {error ? <Alert tone="danger">{error}</Alert> : null}
-              <Field label="邮箱 / 手机号">
-                <Input
-                  type="text"
-                  required
-                  autoComplete="username"
-                  value={identifier}
-                  onChange={(event) => setIdentifier(event.target.value)}
-                  placeholder="you@company.com 或 13800138000"
-                />
-              </Field>
+
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-border/70 bg-muted/40 p-1">
+                {(
+                  [
+                    { value: "email", label: "邮箱登录" },
+                    { value: "phone", label: "手机登录" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => switchMode(item.value)}
+                    className={cn(
+                      "rounded-md px-3 py-2 text-sm transition-colors",
+                      mode === item.value
+                        ? "bg-card font-medium text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              {mode === "email" ? (
+                <Field label="邮箱">
+                  <Input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@company.com"
+                  />
+                </Field>
+              ) : (
+                <Field label="手机号">
+                  <Input
+                    type="tel"
+                    required
+                    inputMode="numeric"
+                    maxLength={11}
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value.replace(/\D/g, "").slice(0, 11))}
+                    placeholder="请输入 11 位手机号"
+                  />
+                </Field>
+              )}
+
               <Field label="密码">
                 <Input
                   type="password"
