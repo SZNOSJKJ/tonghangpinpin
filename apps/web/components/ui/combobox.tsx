@@ -85,7 +85,7 @@ export function Combobox({
           autoComplete="off"
           disabled={disabled}
           className={cn(
-            "flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 pr-8 text-sm shadow-[0_1px_1px_rgba(15,23,42,0.03)] transition-colors placeholder:text-muted-foreground hover:border-muted-foreground/30 focus-visible:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50",
+            "flex h-11 w-full rounded-lg border border-input bg-card px-3.5 py-2 pr-9 text-sm shadow-[0_1px_1px_rgba(74,44,20,0.03)] transition-colors placeholder:text-muted-foreground hover:border-muted-foreground/30 focus-visible:border-primary/40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/10 disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
           value={open ? query : (selected?.label ?? "")}

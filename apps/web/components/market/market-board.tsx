@@ -8,7 +8,8 @@ import { formatDate, daysLeft } from "@core/constants";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
-import { Select, Alert, Empty, Spinner, Dialog } from "@/components/ui/misc";
+import { Alert, Empty, Spinner, Dialog } from "@/components/ui/misc";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Combobox } from "@/components/ui/combobox";
 
@@ -257,13 +258,13 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
   }
 
   return (
-    <div className="page-shell space-y-6">
+    <div className="page-shell space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="page-title">
             {usSameCity ? "美国同城卡派拼单（超大件、大货）" : amazonFast ? "亚马逊快拼" : expressFirstLeg ? "快递派送头程拼单（不可选代理）" : "拼单广场（可选代理）"}
           </h1>
-          <p className="hint mt-1">
+          <p className="page-subtitle">
             {usSameCity
               ? "可指定代理与渠道；尾程由平台统一派送，最终报价以平台为准。费用包含代理运费、平台服务费与尾程派送费三笔。"
               : amazonFast
@@ -277,7 +278,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
-      <div className="rounded-xl border bg-card p-4 shadow-card sm:p-5">
+      <div className="surface p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">筛选条件</span>
@@ -415,16 +416,34 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
               />
             </Field>
           ) : null}
-          <Field label="距离截单时间">
-            <Select
+          <Field label="距离截单时间（天）">
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={30}
+              step={1}
+              placeholder="不限（1–30）"
               value={filters.deadlineWithinDays}
-              onChange={(event) => setFilters((prev) => ({ ...prev, deadlineWithinDays: event.target.value }))}
-            >
-              <option value="">不限</option>
-              <option value="3">3 天内截单</option>
-              <option value="7">7 天内截单</option>
-              <option value="14">14 天内截单</option>
-            </Select>
+              onChange={(event) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  // 仅保留数字并限制两位，避免输入超长或非数字
+                  deadlineWithinDays: event.target.value.replace(/[^\d]/g, "").slice(0, 2),
+                }))
+              }
+              onBlur={() => {
+                const days = Number(filters.deadlineWithinDays);
+                if (!filters.deadlineWithinDays) return;
+                // 失焦时把 0 与超过 30 的值收敛到 1–30
+                if (!days || days > 30) {
+                  setFilters((prev) => ({
+                    ...prev,
+                    deadlineWithinDays: String(Math.min(30, Math.max(1, days || 1))),
+                  }));
+                }
+              }}
+            />
           </Field>
         </div>
       </div>
@@ -437,12 +456,14 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
         <Empty>没有符合条件的可拼货件，换个筛选条件试试</Empty>
       ) : (
         <>
-          <p className="hint">共 {result.total} 票可拼货件</p>
+          <p className="text-sm text-muted-foreground">
+            共 <span className="font-semibold text-foreground">{result.total}</span> 票可拼货件
+          </p>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {result.items.map((item) => {
               const left = daysLeft(item.deadline);
               return (
-                <Card key={item.id} className="flex flex-col">
+                <Card key={item.id} className="card-lift flex flex-col">
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
                       <Badge tone="muted">普通货物</Badge>

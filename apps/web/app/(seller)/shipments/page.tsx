@@ -154,11 +154,11 @@ export default function ShipmentsPage() {
   }, [rows]);
 
   return (
-    <div className="page-shell space-y-6">
+    <div className="page-shell space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">我的货件</h1>
-          <p className="hint mt-1">发布货件后等待同线路卖家匹配；价格表过审后货件才会在拼单广场展示</p>
+          <h1 className="page-title">我的货件</h1>
+          <p className="page-subtitle">发布货件后等待同线路卖家匹配；价格表过审后货件才会在拼单广场展示</p>
         </div>
         {tab === "list" ? <Button onClick={() => setTab("create")}>发布新货件</Button> : null}
       </div>
@@ -174,21 +174,23 @@ export default function ShipmentsPage() {
         <TabsContent value="list" className="mt-4">
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-lg border bg-card px-4 py-3">
+              <div className="rounded-xl border border-border/70 bg-card px-5 py-4 shadow-card">
                 <p className="text-xs text-muted-foreground">货件总数</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.total}</p>
+                <p className="mt-2 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{stats.total}</p>
               </div>
-              <div className="rounded-lg border bg-card px-4 py-3">
+              <div className="rounded-xl border border-border/70 bg-card px-5 py-4 shadow-card">
                 <p className="text-xs text-muted-foreground">待拼单</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.pending}</p>
+                <p className="mt-2 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{stats.pending}</p>
               </div>
-              <div className="rounded-lg border bg-card px-4 py-3">
+              <div className="rounded-xl border border-border/70 bg-card px-5 py-4 shadow-card">
                 <p className="text-xs text-muted-foreground">已成单</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.matched}</p>
+                <p className="mt-2 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{stats.matched}</p>
               </div>
-              <div className="rounded-lg border bg-card px-4 py-3">
+              <div className="rounded-xl border border-border/70 bg-card px-5 py-4 shadow-card">
                 <p className="text-xs text-muted-foreground">合计计费重</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.chargeable}</p>
+                <p className="mt-2 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+                  {stats.chargeable}
+                </p>
               </div>
             </div>
 

@@ -116,7 +116,7 @@ export default function BatchChannelPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">批量上传货代渠道</h1>
+        <h1 className="page-title">批量上传货代渠道</h1>
         <p className="hint mt-1">
           按模板填写后上传，文件需包含「货代、国家、渠道、体积系数」四列，货代收货城市与目的地港口为选填；货代必须是自己提交的货代，导入后渠道立即启用。
         </p>

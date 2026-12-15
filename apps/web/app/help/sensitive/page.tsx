@@ -50,7 +50,7 @@ export default function SensitiveHelpPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">禁运 / 敏感货清单</h1>
+        <h1 className="page-title">禁运 / 敏感货清单</h1>
         <p className="hint mt-1">
           清单维护在平台数据库中，发布货件时系统会按品名与别名做全角、简繁、空格归一后的匹配拦截
         </p>

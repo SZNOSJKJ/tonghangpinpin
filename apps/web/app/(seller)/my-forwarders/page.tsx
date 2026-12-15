@@ -218,7 +218,7 @@ export default function MyForwardersPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">我的货代</h1>
+          <h1 className="page-title">我的货代</h1>
           <p className="hint mt-1">
             平台货代库中没有的货代，可在此提交；审核通过后加入公共货代库。也可直接为自己提交的货代录入渠道，录入后即可在拼单广场与发布货件中选择。
           </p>

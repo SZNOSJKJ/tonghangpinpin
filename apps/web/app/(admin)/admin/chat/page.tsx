@@ -88,7 +88,7 @@ export default function AdminChatPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">客服工作台</h1>
+        <h1 className="page-title">客服工作台</h1>
         <p className="hint mt-1">排队会话 90 秒提醒、180 秒强制派单；分配权重：负载 50% / 熟客 30% / 今日公平 20%</p>
       </div>
 

@@ -88,7 +88,7 @@ export default function AdminUsersPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">用户管理</h1>
+          <h1 className="page-title">用户管理</h1>
           <p className="hint mt-1">管理员、客服、卖家统一管理，可创建审核员账号</p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>新增用户</Button>

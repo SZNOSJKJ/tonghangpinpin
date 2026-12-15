@@ -148,7 +148,7 @@ export default function ChannelDraftsPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">渠道草案</h1>
+        <h1 className="page-title">渠道草案</h1>
         <p className="hint mt-1">草案绝不自动激活，必须人工确认后才会创建或更新正式渠道</p>
       </div>
 

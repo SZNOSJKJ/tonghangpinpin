@@ -186,7 +186,7 @@ export default function AdminPriceAuditsPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">价格审核与虚报处罚</h1>
+        <h1 className="page-title">价格审核与虚报处罚</h1>
         <p className="hint mt-1">
           参考值 = 计费重 × 渠道单价；偏差率仅用于排序提示，判定必须填写依据，认定虚报后按 R1 口径追缴与赔付
         </p>

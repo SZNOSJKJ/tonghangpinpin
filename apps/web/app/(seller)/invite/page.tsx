@@ -86,7 +86,7 @@ export default function InvitePage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">邀请有礼</h1>
+        <h1 className="page-title">邀请有礼</h1>
         <p className="hint mt-1">
           好友通过你的邀请码注册，并在其首笔拼单成立且完成平台服务费支付后，你可得
           {` ${money(data.couponAmount)} 元抵用券（仅抵扣平台服务费，有效期 ${data.couponValidDays} 天）`}

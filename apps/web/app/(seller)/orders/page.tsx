@@ -50,7 +50,7 @@ export default function OrdersPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">我的拼单</h1>
+        <h1 className="page-title">我的拼单</h1>
         <p className="hint mt-1">
           双方确认即拼单成立，常规拼单生成运费与平台服务费两笔应付，美国同城拼单另生成尾程派送费；成立后 1 小时内未支付则拼单失败，付清核销后方可发运
         </p>

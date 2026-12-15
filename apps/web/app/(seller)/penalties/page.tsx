@@ -84,7 +84,7 @@ export default function SellerPenaltiesPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">处罚与申诉</h1>
+        <h1 className="page-title">处罚与申诉</h1>
         <p className="hint mt-1">
           认定虚报后按「2 × 不当获利」计违约金，未虚报方按实际损失获赔；罚单申诉期为 {APPEAL_WINDOW_DAYS} 天，
           期内冻结执行但不影响认定

@@ -151,7 +151,7 @@ export default function TrackingAdminPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">货代轨迹对接</h1>
+          <h1 className="page-title">货代轨迹对接</h1>
           <p className="hint mt-1">
             webhook 推送为主、定时拉取兜底；凭据加密存储只显示末 4 位，节点未映射先进待映射队列
           </p>

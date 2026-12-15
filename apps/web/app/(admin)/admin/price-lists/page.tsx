@@ -94,7 +94,7 @@ export default function PriceListReviewPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">价格表审核</h1>
+          <h1 className="page-title">价格表审核</h1>
           <p className="hint mt-1">审核通过后该渠道货件才会在拼单广场展示；解析草案请前往「渠道草案」确认</p>
         </div>
         <Button variant="outline" asChild>

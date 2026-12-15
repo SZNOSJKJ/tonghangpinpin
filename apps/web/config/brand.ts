@@ -5,6 +5,7 @@
 export const brand = {
   name: process.env.NEXT_PUBLIC_BRAND_NAME ?? "同行拼PIN",
   shortName: process.env.NEXT_PUBLIC_BRAND_SHORT_NAME ?? "同行拼PIN",
+  domain: process.env.NEXT_PUBLIC_BRAND_DOMAIN ?? "tonghangpin.com",
   logoFull: process.env.NEXT_PUBLIC_BRAND_LOGO_FULL ?? "/brand/logo-mark.png",
   description:
     process.env.NEXT_PUBLIC_BRAND_DESCRIPTION ??

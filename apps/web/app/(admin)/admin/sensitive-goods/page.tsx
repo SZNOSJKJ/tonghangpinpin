@@ -110,7 +110,7 @@ export default function SensitiveGoodsAdminPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">敏感货清单</h1>
+          <h1 className="page-title">敏感货清单</h1>
           <p className="hint mt-1">清单全部保存在数据库，发布货件时按名称与别名匹配拦截；请勿在前端硬编码类目</p>
         </div>
         <Button onClick={openCreate}>新增条目</Button>

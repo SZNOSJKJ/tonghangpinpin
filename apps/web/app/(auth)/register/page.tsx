@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { apiFetch, errorMessage } from "@core/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Alert, Select } from "@/components/ui/misc";
@@ -70,14 +69,17 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="container flex min-h-[calc(100vh-3.5rem)] items-center justify-center py-12">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-xl">注册卖家账号</CardTitle>
-          <CardDescription>仅限贸易/电商卖家注册，注册时须提交营业执照，平台审核通过后方可发布货件与拼单</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="space-y-4" onSubmit={onSubmit}>
+    <div className="container flex min-h-[calc(100vh-4.5rem)] items-center justify-center py-14">
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-border/70 bg-card shadow-pop">
+        <div className="gradient-brand px-8 py-8">
+          <h1 className="text-xl font-semibold tracking-[-0.02em] text-white">注册卖家账号</h1>
+          <p className="mt-2 text-sm leading-relaxed text-white/70">
+            仅限贸易/电商卖家注册，注册时须提交营业执照，平台审核通过后方可发布货件与拼单
+          </p>
+        </div>
+
+        <div className="p-8">
+          <form className="space-y-5" onSubmit={onSubmit}>
             {error ? <Alert tone="danger">{error}</Alert> : null}
             <Field label="企业类型" hint="货代/物流公司不开放注册">
               <Select
@@ -108,7 +110,7 @@ export default function RegisterPage() {
                 type="file"
                 required
                 accept=".jpg,.jpeg,.png,.webp,.pdf"
-                className="block w-full text-sm"
+                className="block w-full rounded-lg border border-input bg-card px-3 py-2.5 text-sm"
                 onChange={(event) => setLicense(event.target.files?.[0] ?? null)}
               />
               {license ? <p className="hint mt-1">已选择：{license.name}</p> : null}
@@ -140,18 +142,18 @@ export default function RegisterPage() {
                 autoComplete="off"
               />
             </Field>
-            <Button className="w-full" type="submit" disabled={loading || isForwarder}>
+            <Button className="w-full" size="lg" type="submit" disabled={loading || isForwarder}>
               {loading ? "提交中…" : isForwarder ? "货代公司不可注册" : "注册并提交审核"}
             </Button>
           </form>
-          <p className="mt-5 text-sm text-muted-foreground">
+          <p className="mt-6 text-sm text-muted-foreground">
             已有账号？
-            <Link href="/login" className="ml-1 text-primary hover:underline">
+            <Link href="/login" className="ml-1 font-medium text-primary hover:underline">
               直接登录
             </Link>
           </p>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

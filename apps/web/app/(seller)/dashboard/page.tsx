@@ -61,7 +61,7 @@ export default function SellerDashboardPage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">我的数据看板</h1>
+        <h1 className="page-title">我的数据看板</h1>
         <p className="hint mt-1">拼单成果与待支付汇总，节约按拼单双方平分的净节约统计</p>
       </div>
 

@@ -124,7 +124,7 @@ export default function AdminPaymentsPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">支付核销</h1>
+          <h1 className="page-title">支付核销</h1>
           <p className="hint mt-1">
             卖家线下对公转账后提交回单，状态变为「支付成功（待核销）」；管理员核对银行流水后确认到账或驳回
           </p>

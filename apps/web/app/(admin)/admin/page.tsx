@@ -52,7 +52,7 @@ export default function AdminHomePage() {
   return (
     <div className="page-shell space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">后台首页</h1>
+        <h1 className="page-title">后台首页</h1>
         <p className="hint mt-1">基础数据维护、价格表审核、渠道草案确认与客服工作台</p>
       </div>
 

@@ -390,7 +390,7 @@ export default function BaseDataPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">基础数据</h1>
+          <h1 className="page-title">基础数据</h1>
           <p className="hint mt-1">
             国家与起运城市由平台一次性预置，卖家不可新增；货代收货城市由后台自行维护；渠道 divisor 只读自渠道配置
           </p>

@@ -84,7 +84,7 @@ export default function AdminDashboardPage() {
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">经营看板</h1>
+          <h1 className="page-title">经营看板</h1>
           <p className="hint mt-1">
             拼单总数、成功率、平均节约率与服务费收入；金额取自结算字段（S / P / R），与费用单口径一致
           </p>
