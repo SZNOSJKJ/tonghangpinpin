@@ -143,6 +143,16 @@ export default function ShipmentsPage() {
     void loadRows();
   }, [loadRows]);
 
+  const stats = useMemo(() => {
+    const chargeable = rows.reduce((sum, row) => sum + Number(row.chargeableKg || 0), 0);
+    return {
+      total: rows.length,
+      pending: rows.filter((row) => row.status === "PENDING_REVIEW").length,
+      matched: rows.filter((row) => row.match).length,
+      chargeable: chargeable.toFixed(2),
+    };
+  }, [rows]);
+
   return (
     <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -150,9 +160,7 @@ export default function ShipmentsPage() {
           <h1 className="text-2xl font-semibold tracking-tight">我的货件</h1>
           <p className="hint mt-1">发布货件后等待同线路卖家匹配；价格表过审后货件才会在拼单广场展示</p>
         </div>
-        <Button onClick={() => setTab(tab === "create" ? "list" : "create")} variant={tab === "create" ? "outline" : "default"}>
-          {tab === "create" ? "返回列表" : "发布新货件"}
-        </Button>
+        {tab === "list" ? <Button onClick={() => setTab("create")}>发布新货件</Button> : null}
       </div>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -165,75 +173,98 @@ export default function ShipmentsPage() {
 
         <TabsContent value="list" className="mt-4">
           <div className="space-y-6">
-          {loading ? (
-            <div className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
-              <Spinner /> 加载中…
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border bg-card px-4 py-3">
+                <p className="text-xs text-muted-foreground">货件总数</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.total}</p>
+              </div>
+              <div className="rounded-lg border bg-card px-4 py-3">
+                <p className="text-xs text-muted-foreground">待拼单</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.pending}</p>
+              </div>
+              <div className="rounded-lg border bg-card px-4 py-3">
+                <p className="text-xs text-muted-foreground">已成单</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.matched}</p>
+              </div>
+              <div className="rounded-lg border bg-card px-4 py-3">
+                <p className="text-xs text-muted-foreground">合计计费重</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums">{stats.chargeable}</p>
+              </div>
             </div>
-          ) : rows.length === 0 ? (
-            <Empty>还没有货件，点击右上角「发布新货件」开始</Empty>
-          ) : (
-            <TableWrap>
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>品名 / 线路</TH>
-                    <TH>重量</TH>
-                    <TH>原发货成本</TH>
-                    <TH>发运 / 截止</TH>
-                    <TH>状态</TH>
-                    <TH>拼单</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((row) => (
-                    <TR key={row.id}>
-                      <TD>
-                        <p className="font-medium">{row.productName}</p>
-                        <p className="hint mt-0.5">
-                          {row.receivingCity?.name ?? "未填写收货城市"} → {row.country.nameCn} · {row.channel.name}
-                        </p>
-                        <p className="hint">代理 {row.forwarder.name}</p>
-                        <p className="hint">
-                          仓库 {row.warehouse.code} · 目的地港口 {row.port.nameCn}（{row.port.code}）
-                          {row.destinationCity ? ` · ${row.destinationCity}` : ""}
-                        </p>
-                      </TD>
-                      <TD className="tabular-nums text-xs">
-                        <p>实重 {kg(row.grossWeightKg)}</p>
-                        <p>体积重 {kg(row.volumeWeightKg)}</p>
-                        <p className="font-medium text-primary">计费重 {kg(row.chargeableKg)}</p>
-                      </TD>
-                      <TD className="tabular-nums">¥{money(row.originalFreight)}</TD>
-                      <TD className="text-xs">
-                        <p>{row.departDate ? formatDate(row.departDate) : "待定"}</p>
-                        <p className="hint">{row.deadline ? `截止 ${formatDate(row.deadline)}` : "无截止"}</p>
-                      </TD>
-                      <TD>
-                        <StatusBadge status={row.status} label={SHIPMENT_STATUS_LABELS[row.status]} />
-                        {row.priceList ? (
-                          <p className="hint mt-1">
-                            价格表 v{row.priceList.version} ·{" "}
-                            {row.priceList.status === "APPROVED" ? "已过审" : row.priceList.status === "PENDING" ? "待审核" : "已驳回"}
-                          </p>
-                        ) : null}
-                      </TD>
-                      <TD>
-                        {row.match ? (
-                          <Link href={`/orders/${row.match.id}`} className="text-sm text-primary hover:underline">
-                            {row.match.code}（{MATCH_STATUS_LABELS[row.match.status] ?? row.match.status}）
-                          </Link>
-                        ) : (
-                          <span className="hint">-</span>
-                        )}
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </TableWrap>
-          )}
 
-          <PriceListPanel />
+            {loading ? (
+              <div className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
+                <Spinner /> 加载中…
+              </div>
+            ) : rows.length === 0 ? (
+              <Empty>还没有货件，点击右上角「发布新货件」开始</Empty>
+            ) : (
+              <TableWrap>
+                <Table>
+                  <THead>
+                    <TR>
+                      <TH>品名 / 线路</TH>
+                      <TH>重量</TH>
+                      <TH>原发货成本</TH>
+                      <TH>截止时间</TH>
+                      <TH>状态</TH>
+                      <TH>拼单</TH>
+                    </TR>
+                  </THead>
+                  <TBody>
+                    {rows.map((row) => (
+                      <TR key={row.id}>
+                        <TD>
+                          <p className="font-medium">{row.productName}</p>
+                          <p className="hint mt-0.5">
+                            {row.receivingCity?.name ?? "未填写收货城市"} → {row.country.nameCn} · {row.channel.name}
+                          </p>
+                          <p className="hint">
+                            代理 {row.forwarder.name} · {row.port.nameCn}（{row.port.code}）· {row.warehouse.code}
+                            {row.destinationCity ? ` · ${row.destinationCity}` : ""}
+                          </p>
+                        </TD>
+                        <TD className="tabular-nums text-xs">
+                          <p>实重 {kg(row.grossWeightKg)}</p>
+                          <p>体积重 {kg(row.volumeWeightKg)}</p>
+                          <p className="mt-1 font-medium text-primary">计费重 {kg(row.chargeableKg)}</p>
+                        </TD>
+                        <TD className="tabular-nums">¥{money(row.originalFreight)}</TD>
+                        <TD className="text-xs">
+                          <p>{row.deadline ? formatDate(row.deadline) : "无截止"}</p>
+                        </TD>
+                        <TD>
+                          <StatusBadge status={row.status} label={SHIPMENT_STATUS_LABELS[row.status]} />
+                          <p className="hint mt-1">
+                            {row.priceList
+                              ? `价格表 ${
+                                  row.priceList.status === "APPROVED"
+                                    ? "已过审"
+                                    : row.priceList.status === "PENDING"
+                                      ? "待审核"
+                                      : "已驳回"
+                                }`
+                              : "无价格表"}
+                          </p>
+                        </TD>
+                        <TD>
+                          {row.match ? (
+                            <Link href={`/orders/${row.match.id}`} className="text-sm text-primary hover:underline">
+                              {row.match.code}
+                              <span className="hint block">{MATCH_STATUS_LABELS[row.match.status] ?? row.match.status}</span>
+                            </Link>
+                          ) : (
+                            <span className="hint">—</span>
+                          )}
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              </TableWrap>
+            )}
+
+            <PriceListPanel />
           </div>
         </TabsContent>
 
@@ -760,6 +791,7 @@ function PriceListPanel() {
   const [lists, setLists] = useState<MyPriceList[]>([]);
   const [forwarders, setForwarders] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [forwarderId, setForwarderId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -808,54 +840,63 @@ function PriceListPanel() {
     }
   }
 
+  const pendingCount = lists.filter((list) => list.status === "PENDING").length;
+
   return (
     <Card>
-      <CardHeader className="flex-row items-start justify-between space-y-0">
-        <div>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
+        <button type="button" onClick={() => setExpanded(!expanded)} className="flex flex-wrap items-center gap-2 text-left">
           <CardTitle className="text-sm">我的价格表</CardTitle>
-          <CardDescription>上传后由运营审核；只有已过审价格表对应的货件才会出现在拼单广场</CardDescription>
-        </div>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">共 {lists.length} 张</span>
+          {pendingCount > 0 ? (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700">待审 {pendingCount}</span>
+          ) : null}
+          <span className="text-xs text-muted-foreground">{expanded ? "收起" : "展开"}</span>
+        </button>
         <Button variant="outline" onClick={() => setOpen(true)}>
           上传价格表
         </Button>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {error ? <Alert tone="danger">{error}</Alert> : null}
-        {message ? <Alert tone="success">{message}</Alert> : null}
-        {lists.length === 0 ? (
-          <Empty>还没有上传价格表；上传并通过审核后，该渠道的货件才能进入拼单广场</Empty>
-        ) : (
-          <TableWrap>
-            <Table>
-              <THead>
-                <TR>
-                  <TH>代理</TH>
-                  <TH>开始生效日期</TH>
-                  <TH>审核状态</TH>
-                  <TH>解析</TH>
-                  <TH>上传时间</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {lists.map((list) => (
-                  <TR key={list.id}>
-                    <TD>{list.forwarder?.name ?? "未关联代理"}</TD>
-                    <TD className="text-xs">{formatDate(list.effectiveAt)}</TD>
-                    <TD>
-                      <StatusBadge
-                        status={list.status}
-                        label={PRICE_LIST_STATUS_LABELS[list.status] ?? list.status}
-                      />
-                    </TD>
-                    <TD className="text-xs">{list.parseStatus}</TD>
-                    <TD className="text-xs">{formatDate(list.createdAt)}</TD>
+      {expanded ? (
+        <CardContent className="space-y-3">
+          <p className="hint">上传后由运营审核；只有已过审价格表对应的货件才会出现在拼单广场</p>
+          {error ? <Alert tone="danger">{error}</Alert> : null}
+          {message ? <Alert tone="success">{message}</Alert> : null}
+          {lists.length === 0 ? (
+            <Empty>还没有上传价格表；上传并通过审核后，该渠道的货件才能进入拼单广场</Empty>
+          ) : (
+            <TableWrap>
+              <Table>
+                <THead>
+                  <TR>
+                    <TH>代理</TH>
+                    <TH>开始生效日期</TH>
+                    <TH>审核状态</TH>
+                    <TH>解析</TH>
+                    <TH>上传时间</TH>
                   </TR>
-                ))}
-              </TBody>
-            </Table>
-          </TableWrap>
-        )}
-      </CardContent>
+                </THead>
+                <TBody>
+                  {lists.map((list) => (
+                    <TR key={list.id}>
+                      <TD>{list.forwarder?.name ?? "未关联代理"}</TD>
+                      <TD className="text-xs">{formatDate(list.effectiveAt)}</TD>
+                      <TD>
+                        <StatusBadge
+                          status={list.status}
+                          label={PRICE_LIST_STATUS_LABELS[list.status] ?? list.status}
+                        />
+                      </TD>
+                      <TD className="text-xs">{list.parseStatus}</TD>
+                      <TD className="text-xs">{formatDate(list.createdAt)}</TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableWrap>
+          )}
+        </CardContent>
+      ) : null}
 
       <Dialog
         open={open}
