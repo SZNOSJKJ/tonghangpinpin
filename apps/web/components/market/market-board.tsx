@@ -261,7 +261,7 @@ export function MarketBoard({ mode }: { mode: "STANDARD" | "US_SAME_CITY" | "AMA
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {usSameCity ? "美国同城卡派拼单" : amazonFast ? "亚马逊快拼" : expressFirstLeg ? "快递派送头程拼单（不可选代理）" : "拼单广场（可选代理）"}
+            {usSameCity ? "美国同城卡派拼单（超大件、大货）" : amazonFast ? "亚马逊快拼" : expressFirstLeg ? "快递派送头程拼单（不可选代理）" : "拼单广场（可选代理）"}
           </h1>
           <p className="hint mt-1">
             {usSameCity
