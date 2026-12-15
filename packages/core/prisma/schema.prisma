@@ -60,13 +60,6 @@ enum PayStatus {
   REFUNDED
 }
 
-enum DraftStatus {
-  DRAFT
-  NEEDS_REVIEW
-  CONFIRMED
-  REJECTED
-}
-
 enum SyncMode {
   WEBHOOK
   PULL
@@ -281,32 +274,7 @@ model PriceList {
   reviewedBy  String?
   uploadedBy  String?
   createdAt   DateTime       @default(now())
-  drafts      ChannelDraft[]
   shipments   Shipment[]
-}
-
-model ChannelDraft {
-  id               String      @id @default(cuid())
-  priceListId      String
-  priceList        PriceList   @relation(fields: [priceListId], references: [id], onDelete: Cascade)
-  forwarderName    Json
-  name             String?
-  countryName      Json
-  divisor          Decimal?    @db.Decimal(10, 2)
-  transitDays      String?
-  priceTiers       Json?
-  validFrom        DateTime?
-  validTo          DateTime?
-  fieldConfidence  Json
-  sourceRefs       Json
-  fingerprint      String
-  sensitiveAllowed Boolean?    @default(false)
-  riskFlag         String?
-  status           DraftStatus @default(DRAFT)
-  rejectReason     String?
-  confirmedBy      String?
-  confirmedAt      DateTime?
-  createdAt        DateTime    @default(now())
 }
 
 // 敏感货清单：后台维护，禁止写死在代码里

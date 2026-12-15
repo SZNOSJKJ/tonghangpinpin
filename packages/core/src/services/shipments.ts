@@ -93,18 +93,19 @@ export async function createShipment(userId: string, input: CreateShipmentInput)
       throw new ApiError(422, "DESTINATION_CITY_INVALID", "目的地城市不在平台字典中，请重新选择");
     }
   }
-  // 价格表只作记录，不阻断发布：优先取该渠道最新一张已过审价格表，没有则取最新一张
+  // 价格表只作记录，不阻断发布：价格表按代理上传，优先取该代理最新一张已过审价格表，没有则取最新一张
   const priceList = input.priceListId
     ? await prisma.priceList.findUnique({ where: { id: input.priceListId } })
     : (await prisma.priceList.findFirst({
-        where: { channelId: input.channelId, status: "APPROVED" },
+        where: { forwarderId: channel.forwarderId, status: "APPROVED" },
         orderBy: { createdAt: "desc" },
       })) ??
       (await prisma.priceList.findFirst({
-        where: { channelId: input.channelId },
+        where: { forwarderId: channel.forwarderId },
         orderBy: { createdAt: "desc" },
       }));
-  if (priceList && priceList.channelId !== channel.id) {
+  // 只有指定了历史遗留的「渠道价格表」时才需要校验渠道一致性
+  if (input.priceListId && priceList?.channelId && priceList.channelId !== channel.id) {
     throw new ApiError(422, "PRICE_LIST_MISMATCH", "价格表与所选渠道不匹配");
   }
   if (priceList && input.priceListId && priceList.status === "REJECTED") {

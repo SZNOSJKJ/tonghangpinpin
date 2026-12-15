@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@core/db";
 import { handle, ok, ApiError } from "@core/api";
 import { requireRole } from "@core/auth";
-import { extractTextFromFile, parseChannelsFromText, PriceListParseError } from "@core/pricing-table/parse";
 import { writeAudit } from "@core/audit";
 import { uploadDir, uploadRef } from "@core/storage";
 
@@ -26,9 +24,15 @@ export const GET = handle(async (req) => {
     include: {
       channel: { select: { id: true, name: true, active: true } },
       forwarder: { select: { id: true, name: true } },
-      drafts: { select: { id: true, name: true, status: true, riskFlag: true, fingerprint: true } },
     },
   });
+
+  // 审核列表需要展示是哪个用户提交的
+  const uploaderIds = [...new Set(priceLists.map((list) => list.uploadedBy).filter((id): id is string => Boolean(id)))];
+  const uploaders = uploaderIds.length
+    ? await prisma.user.findMany({ where: { id: { in: uploaderIds } }, select: { id: true, company: true, email: true } })
+    : [];
+  const uploaderMap = new Map(uploaders.map((item) => [item.id, item]));
 
   return ok(
     priceLists.map((list) => ({
@@ -42,7 +46,7 @@ export const GET = handle(async (req) => {
       createdAt: list.createdAt.toISOString(),
       channel: list.channel,
       forwarder: list.forwarder,
-      drafts: list.drafts,
+      uploader: list.uploadedBy ? (uploaderMap.get(list.uploadedBy) ?? null) : null,
       parsedJson: list.parsedJson,
     })),
   );
@@ -91,17 +95,7 @@ export const POST = handle(async (req) => {
   const safeName = `${fileHash.slice(0, 12)}-${file.name.replace(/[^\w.\-]/g, "_")}`;
   await writeFile(path.join(UPLOAD_DIR, safeName), bytes);
 
-  const [countries, forwarders, sensitiveGoods] = await Promise.all([
-    prisma.country.findMany({ where: { active: true } }),
-    prisma.forwarder.findMany({ where: { status: "APPROVED" } }),
-    prisma.sensitiveGoods.findMany({ where: { active: true } }),
-  ]);
-
-  const sensitiveTerms = sensitiveGoods.flatMap((goods) => [
-    goods.name,
-    ...(Array.isArray(goods.aliases) ? (goods.aliases as string[]) : []),
-  ]);
-
+  // 价格表只做留档与人工审核，不做解析
   const priceList = await prisma.priceList.create({
     data: {
       channelId: channel?.id ?? null,
@@ -109,65 +103,13 @@ export const POST = handle(async (req) => {
       filePath: uploadRef("pricelists", safeName),
       fileHash,
       source: user.role === "ADMIN" ? "PLATFORM" : "SELLER",
-      parseStatus: "PENDING",
+      parseStatus: "SKIPPED",
       version: 1,
       effectiveAt: new Date(),
       status: "PENDING",
       uploadedBy: user.id,
     },
   });
-
-  let drafts: { id: string; name: string | null; needsReview: boolean }[] = [];
-  let parseError: string | null = null;
-
-  try {
-    const text = await extractTextFromFile(path.join(UPLOAD_DIR, safeName), file.name);
-    const parsed = parseChannelsFromText(text, { countries, forwarders, sensitiveTerms });
-
-    for (const draft of parsed) {
-      const created = await prisma.channelDraft.create({
-        data: {
-          priceListId: priceList.id,
-          forwarderName: draft.forwarderName,
-          name: draft.name ?? `${forwarder.name}（待确认）`,
-          countryName: draft.countryName,
-          divisor: draft.divisor,
-          transitDays: draft.transitDays,
-          priceTiers: (draft.priceTiers ?? undefined) as Prisma.InputJsonValue | undefined,
-          validFrom: draft.validFrom,
-          validTo: draft.validTo,
-          fieldConfidence: draft.fieldConfidence,
-          sourceRefs: draft.sourceRefs,
-          fingerprint: draft.fingerprint,
-          sensitiveAllowed: draft.sensitiveAllowed,
-          riskFlag: draft.riskFlag,
-          status: draft.needsReview ? "NEEDS_REVIEW" : "DRAFT",
-        },
-      });
-      drafts.push({ id: created.id, name: created.name, needsReview: draft.needsReview });
-    }
-
-    await prisma.priceList.update({
-      where: { id: priceList.id },
-      data: {
-        parseStatus: "PARSED",
-        parsedJson: {
-          draftCount: parsed.length,
-          riskCount: parsed.filter((d) => d.riskFlag).length,
-          needsReviewCount: parsed.filter((d) => d.needsReview).length,
-        },
-      },
-    });
-  } catch (error) {
-    parseError = error instanceof PriceListParseError ? error.message : "价格表解析失败";
-    await prisma.priceList.update({
-      where: { id: priceList.id },
-      data: {
-        parseStatus: "FAILED",
-        parsedJson: { error: parseError, manualReviewRequired: true },
-      },
-    });
-  }
 
   await writeAudit({
     actorId: user.id,
@@ -179,8 +121,6 @@ export const POST = handle(async (req) => {
       channelId: channel?.id ?? null,
       forwarderId: forwarder.id,
       fileHash,
-      draftCount: drafts.length,
-      parseError,
       source: priceList.source,
     },
   });
@@ -189,12 +129,7 @@ export const POST = handle(async (req) => {
     {
       priceListId: priceList.id,
       status: priceList.status,
-      parseStatus: parseError ? "FAILED" : "PARSED",
-      parseError,
-      drafts,
-      message: parseError
-        ? "文件已存档，需运营手工录入渠道信息"
-        : "解析完成，渠道草案待运营确认后生效",
+      message: "价格表已提交，等待平台人工审核",
     },
     { status: 201 },
   );

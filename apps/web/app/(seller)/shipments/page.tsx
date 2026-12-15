@@ -30,7 +30,6 @@ interface MyPriceList {
   id: string;
   version: number;
   status: string;
-  parseStatus: string;
   effectiveAt: string;
   createdAt: string;
   forwarder: { id: string; name: string } | null;
@@ -874,7 +873,6 @@ function PriceListPanel() {
                     <TH>代理</TH>
                     <TH>开始生效日期</TH>
                     <TH>审核状态</TH>
-                    <TH>解析</TH>
                     <TH>上传时间</TH>
                   </TR>
                 </THead>
@@ -889,7 +887,6 @@ function PriceListPanel() {
                           label={PRICE_LIST_STATUS_LABELS[list.status] ?? list.status}
                         />
                       </TD>
-                      <TD className="text-xs">{list.parseStatus}</TD>
                       <TD className="text-xs">{formatDate(list.createdAt)}</TD>
                     </TR>
                   ))}

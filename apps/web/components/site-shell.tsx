@@ -41,7 +41,6 @@ const adminNav: NavItem[] = [
   { href: "/admin/base-data", label: "基础数据" },
   { href: "/admin/price-lists", label: "价格表审核" },
   { href: "/admin/price-audits", label: "价格审核" },
-  { href: "/admin/channel-drafts", label: "渠道草案" },
   { href: "/admin/sensitive-goods", label: "敏感货" },
   { href: "/admin/tracking", label: "轨迹对接" },
   { href: "/admin/chat", label: "客服工作台" },

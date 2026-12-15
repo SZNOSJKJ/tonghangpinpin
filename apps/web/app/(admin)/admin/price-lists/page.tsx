@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { apiFetch, errorMessage } from "@core/client";
 import { formatDateTime } from "@core/constants";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Select, Alert, Empty, Spinner, Dialog } from "@/components/ui/misc";
+import { Alert, Empty, Spinner, Dialog } from "@/components/ui/misc";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -19,40 +17,24 @@ interface PriceListRow {
   parseStatus: string;
   status: string;
   version: number;
-  effectiveAt: string;
   createdAt: string;
-  channel: { id: string; name: string; active: boolean } | null;
   forwarder: { id: string; name: string } | null;
-  drafts: { id: string; name: string | null; status: string; riskFlag: string | null; fingerprint: string }[];
-  parsedJson: unknown;
-}
-interface Channel {
-  id: string;
-  name: string;
-  forwarderName: string;
-  countryName: string;
+  uploader: { id: string; company: string | null; email: string } | null;
 }
 
 export default function PriceListReviewPage() {
   const [rows, setRows] = useState<PriceListRow[]>([]);
-  const [channels, setChannels] = useState<Channel[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [review, setReview] = useState<{ row: PriceListRow; action: "APPROVE" | "REJECT" } | null>(null);
-  const [channelId, setChannelId] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, channelData] = await Promise.all([
-        apiFetch<PriceListRow[]>("/api/price-lists?scope=review"),
-        apiFetch<Channel[]>("/api/channels"),
-      ]);
-      setRows(list);
-      setChannels(channelData);
+      setRows(await apiFetch<PriceListRow[]>("/api/price-lists?scope=review"));
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -72,16 +54,11 @@ export default function PriceListReviewPage() {
     try {
       await apiFetch(`/api/price-lists/${review.row.id}/review`, {
         method: "PATCH",
-        body: JSON.stringify(
-          review.action === "APPROVE"
-            ? { action: "APPROVE", channelId: channelId || review.row.channel?.id || undefined }
-            : { action: "REJECT", reason },
-        ),
+        body: JSON.stringify(review.action === "APPROVE" ? { action: "APPROVE" } : { action: "REJECT", reason }),
       });
-      setNotice(review.action === "APPROVE" ? "价格表已通过审核" : "价格表已驳回");
+      setNotice(review.action === "APPROVE" ? "已通过该价格表" : "已驳回该价格表");
       setReview(null);
       setReason("");
-      setChannelId("");
       await load();
     } catch (err) {
       setError(errorMessage(err));
@@ -92,14 +69,9 @@ export default function PriceListReviewPage() {
 
   return (
     <div className="page-shell space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">价格表审核</h1>
-          <p className="hint mt-1">审核通过后该渠道货件才会在拼单广场展示；解析草案请前往「渠道草案」确认</p>
-        </div>
-        <Button variant="outline" asChild>
-          <Link href="/admin/channel-drafts">前往渠道草案</Link>
-        </Button>
+      <div>
+        <h1 className="page-title">价格表审核</h1>
+        <p className="hint mt-1">查看卖家提交的价格表并直接审核；通过后该代理下的货件即可在拼单广场展示</p>
       </div>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -112,91 +84,63 @@ export default function PriceListReviewPage() {
       ) : rows.length === 0 ? (
         <Empty>没有待审核的价格表</Empty>
       ) : (
-        <div className="space-y-4">
-          {rows.map((row) => (
-            <Card key={row.id}>
-              <CardHeader className="flex-row items-start justify-between space-y-0">
-                <div>
-                  <CardTitle className="text-sm">
-                    {row.forwarder?.name ?? "未关联代理"} ·{" "}
-                    {row.channel ? row.channel.name : "待关联渠道"} · v{row.version}
-                  </CardTitle>
-                  <CardDescription>
-                    上传于 {formatDateTime(row.createdAt)} · 解析状态 {row.parseStatus}
-                    {row.channel ? ` · 渠道${row.channel.active ? "启用中" : "未启用"}` : ""}
-                  </CardDescription>
-                </div>
-                <StatusBadge status={row.status} label={row.status === "PENDING" ? "待审核" : row.status} />
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="hint break-all">
-                  文件：
-                  <a
-                    className="text-primary hover:underline"
-                    href={`/api/price-lists/${row.id}/file`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {row.filePath}
-                  </a>
-                </p>
-                {row.drafts.length > 0 ? (
-                  <div className="rounded-lg border">
-                    <Table>
-                      <THead>
-                        <TR>
-                          <TH>解析草案</TH>
-                          <TH>状态</TH>
-                          <TH>风险</TH>
-                          <TH>指纹</TH>
-                        </TR>
-                      </THead>
-                      <TBody>
-                        {row.drafts.map((draft) => (
-                          <TR key={draft.id}>
-                            <TD>{draft.name ?? "（未识别名称）"}</TD>
-                            <TD>
-                              <StatusBadge status={draft.status} />
-                            </TD>
-                            <TD className="text-xs">{draft.riskFlag ?? "-"}</TD>
-                            <TD className="font-mono text-[11px] text-muted-foreground">
-                              {draft.fingerprint.slice(0, 16)}…
-                            </TD>
-                          </TR>
-                        ))}
-                      </TBody>
-                    </Table>
-                  </div>
-                ) : (
-                  <Alert tone="warning">
-                    {row.parseStatus === "FAILED"
-                      ? "解析失败（PDF 可能无文本层），请人工录入渠道与价格档位后创建草案。"
-                      : "未解析出渠道草案。"}
-                  </Alert>
-                )}
-                <div className="flex justify-end gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setReview({ row, action: "REJECT" });
-                      setReason("");
-                    }}
-                  >
-                    驳回
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      setReview({ row, action: "APPROVE" });
-                      setChannelId(row.channel?.id ?? "");
-                    }}
-                  >
-                    通过审核
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <TableWrap>
+          <Table>
+            <THead>
+              <TR>
+                <TH>提交用户</TH>
+                <TH>代理</TH>
+                <TH>价格表文件</TH>
+                <TH>上传时间</TH>
+                <TH>状态</TH>
+                <TH className="text-right">操作</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {rows.map((row) => (
+                <TR key={row.id}>
+                  <TD>
+                    <p className="font-medium">{row.uploader?.company ?? "未填写公司"}</p>
+                    <p className="hint mt-0.5">{row.uploader?.email ?? "—"}</p>
+                  </TD>
+                  <TD className="text-sm">{row.forwarder?.name ?? "未关联代理"}</TD>
+                  <TD>
+                    <a
+                      className="text-sm text-primary hover:underline"
+                      href={`/api/price-lists/${row.id}/file`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      查看文件
+                    </a>
+                    <p className="hint mt-0.5">v{row.version}</p>
+                  </TD>
+                  <TD className="text-xs">{formatDateTime(row.createdAt)}</TD>
+                  <TD>
+                    <StatusBadge status={row.status} label="待审核" />
+                  </TD>
+                  <TD>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setReview({ row, action: "REJECT" });
+                          setReason("");
+                        }}
+                      >
+                        不通过
+                      </Button>
+                      <Button size="sm" onClick={() => setReview({ row, action: "APPROVE" })}>
+                        通过
+                      </Button>
+                    </div>
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </TableWrap>
       )}
 
       <Dialog
@@ -209,11 +153,7 @@ export default function PriceListReviewPage() {
               取消
             </Button>
             <Button
-              disabled={
-                busy ||
-                (review?.action === "REJECT" && reason.trim().length < 2) ||
-                (review?.action === "APPROVE" && !channelId)
-              }
+              disabled={busy || (review?.action === "REJECT" && reason.trim().length < 2)}
               onClick={submitReview}
             >
               {busy ? "提交中…" : "确认"}
@@ -222,18 +162,12 @@ export default function PriceListReviewPage() {
         }
       >
         {review?.action === "APPROVE" ? (
-          <div className="space-y-3">
-            <Field label="关联渠道" hint="价格表必须挂到渠道上，过审后该渠道货件才会进入拼单广场">
-              <Select value={channelId} onChange={(event) => setChannelId(event.target.value)}>
-                <option value="">请选择渠道</option>
-                {channels.map((channel) => (
-                  <option key={channel.id} value={channel.id}>
-                    {channel.countryName} · {channel.name}（{channel.forwarderName}）
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Alert tone="info">通过后该渠道货件即可在拼单广场展示与发起拼单。</Alert>
+          <div className="space-y-3 text-sm">
+            <p>
+              将「{review.row.uploader?.company ?? review.row.uploader?.email ?? "该卖家"} ·{" "}
+              {review.row.forwarder?.name ?? "未关联代理"}」提交的价格表标记为通过。
+            </p>
+            <Alert tone="info">通过后该代理下的货件即可在拼单广场展示与发起拼单。</Alert>
           </div>
         ) : (
           <div className="space-y-3">

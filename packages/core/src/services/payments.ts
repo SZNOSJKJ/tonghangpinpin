@@ -408,8 +408,9 @@ export async function rejectPayment(params: {
     data: {
       status: "UNPAID",
       rejectReason: reason,
-      confirmedBy: params.adminId,
-      confirmedAt: new Date(),
+      // 驳回不等于核销：不写核销时间/核销人，审核留痕见审计日志 PAYMENT_PROOF_REJECTED
+      confirmedBy: null,
+      confirmedAt: null,
     },
   });
 

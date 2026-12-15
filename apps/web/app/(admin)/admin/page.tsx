@@ -9,8 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, Stat } from 
 
 interface Counts {
   priceLists: number;
-  drafts: number;
-  draftsRisk: number;
+  payments: number;
   forwarders: number;
   sensitive: number;
   queue: number;
@@ -25,9 +24,10 @@ export default function AdminHomePage() {
   useEffect(() => {
     void (async () => {
       try {
-        const [priceLists, drafts, forwarders, sensitive, queue, shipments] = await Promise.all([
+        const [priceLists, paid, pendingConfirm, forwarders, sensitive, queue, shipments] = await Promise.all([
           apiFetch<unknown[]>("/api/price-lists?scope=review"),
-          apiFetch<{ status: string; riskFlag: string | null }[]>("/api/channel-drafts"),
+          apiFetch<unknown[]>("/api/admin/payments?status=SUCCESS"),
+          apiFetch<unknown[]>("/api/admin/payments?status=PENDING_CONFIRM"),
           apiFetch<unknown[]>("/api/forwarders"),
           apiFetch<unknown[]>("/api/sensitive-goods"),
           apiFetch<{ onlineAgents: number; queue: unknown[] }>("/api/admin/chat/queue"),
@@ -35,8 +35,7 @@ export default function AdminHomePage() {
         ]);
         setCounts({
           priceLists: priceLists.length,
-          drafts: drafts.filter((draft) => draft.status === "DRAFT" || draft.status === "NEEDS_REVIEW").length,
-          draftsRisk: drafts.filter((draft) => Boolean(draft.riskFlag)).length,
+          payments: paid.length + pendingConfirm.length,
           forwarders: forwarders.length,
           sensitive: sensitive.length,
           queue: queue.queue.length,
@@ -53,7 +52,7 @@ export default function AdminHomePage() {
     <div className="page-shell space-y-6">
       <div>
         <h1 className="page-title">后台首页</h1>
-        <p className="hint mt-1">基础数据维护、价格表审核、渠道草案确认与客服工作台</p>
+        <p className="hint mt-1">基础数据维护、价格表审核、支付核销与客服工作台</p>
       </div>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -65,7 +64,7 @@ export default function AdminHomePage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="待审核价格表" value={counts.priceLists} hint="卖家上传后进入审核队列" />
-          <Stat label="待处理渠道草案" value={counts.drafts} hint={`其中 ${counts.draftsRisk} 条含风险标记`} />
+          <Stat label="待核销支付" value={counts.payments} hint="支付成功与待确认的支付单" />
           <Stat label="排队会话" value={counts.queue} hint={`在线客服 ${counts.onlineAgents} 人`} />
           <Stat label="货件总数" value={counts.shipments} hint={`货代 ${counts.forwarders} 家 · 敏感货 ${counts.sensitive} 条`} />
         </div>
@@ -80,13 +79,13 @@ export default function AdminHomePage() {
           },
           {
             title: "价格表审核",
-            description: "审核卖家上传的价格表；PDF 暂不支持文本层解析，需人工录入",
+            description: "查看卖家提交的价格表并直接审核通过或不通过",
             href: "/admin/price-lists",
           },
           {
-            title: "渠道草案",
-            description: "确认解析出的渠道草案后才会创建/更新正式渠道，草案绝不自动激活",
-            href: "/admin/channel-drafts",
+            title: "支付核销",
+            description: "核对打款流水并核销支付单，支持驳回与退款回退抵用券",
+            href: "/admin/payments",
           },
           {
             title: "客服工作台",

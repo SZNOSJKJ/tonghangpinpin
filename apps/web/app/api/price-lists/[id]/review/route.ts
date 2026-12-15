@@ -6,7 +6,6 @@ import { writeAudit } from "@core/audit";
 
 const schema = z.object({
   action: z.enum(["APPROVE", "REJECT"]),
-  channelId: z.string().min(1).optional(),
   reason: z.string().trim().max(200).optional(),
 });
 
@@ -46,14 +45,10 @@ export const PATCH = handle(async (req, { params }: { params: { id: string } }) 
     return ok({ id: updated.id, status: updated.status });
   }
 
-  const channelId = body.channelId ?? priceList.channelId;
-  if (!channelId) throw new ApiError(422, "CHANNEL_REQUIRED", "请先关联渠道后再通过审核");
-  const channel = await prisma.channel.findUnique({ where: { id: channelId } });
-  if (!channel) throw new ApiError(404, "CHANNEL_NOT_FOUND", "渠道不存在");
-
+  // 价格表只做人工审核，不再要求关联渠道
   const updated = await prisma.priceList.update({
     where: { id: params.id },
-    data: { status: "APPROVED", channelId, reviewedBy: admin.id },
+    data: { status: "APPROVED", reviewedBy: admin.id },
   });
 
   await writeAudit({
@@ -62,10 +57,10 @@ export const PATCH = handle(async (req, { params }: { params: { id: string } }) 
     action: "PRICE_LIST_APPROVED",
     targetType: "PriceList",
     targetId: updated.id,
-    detail: { channelId },
+    detail: { forwarderId: updated.forwarderId },
   });
 
-  return ok({ id: updated.id, status: updated.status, channelId: updated.channelId });
+  return ok({ id: updated.id, status: updated.status });
 });
 
 export const runtime = "nodejs";
