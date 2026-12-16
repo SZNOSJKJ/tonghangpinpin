@@ -59,12 +59,12 @@ function Brand() {
         priority
         className="h-10 w-auto shrink-0 object-contain sm:h-11"
       />
-      {/* 品牌名 + 域名：两行紧凑成组，整体在 LOGO 高度内垂直居中 */}
-      <span className="flex flex-col gap-[2px]">
-        <span className="text-[17.5px] font-semibold leading-[1.08] tracking-[-0.01em] text-foreground sm:text-[19px]">
+      {/* 品牌名 + 域名：两行撑满 LOGO 高度，首末行贴齐 LOGO 上下边缘，且两行宽度拉齐 */}
+      <span className="flex flex-col justify-between self-stretch">
+        <span className="block w-full [text-align-last:justify] text-[22px] font-semibold leading-[1.05] tracking-[-0.02em] text-foreground sm:text-[26px]">
           {brand.name}
         </span>
-        <span className="text-[10.5px] font-medium leading-[1.1] tracking-[0.08em] text-muted-foreground sm:text-[11px]">
+        <span className="block w-full [text-align-last:justify] text-[12px] font-medium leading-[1.1] tracking-[0.06em] text-muted-foreground sm:text-[13px]">
           {brand.domain}
         </span>
       </span>
