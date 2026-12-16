@@ -50,7 +50,7 @@ const csNav: NavItem[] = [{ href: "/cs", label: "客服工作台" }];
 
 function Brand() {
   return (
-    <Link href="/" className="flex shrink-0 items-center gap-2.5">
+    <Link href="/" className="flex shrink-0 items-center gap-3">
       <Image
         src={brand.logoFull}
         alt={brand.name}
@@ -59,12 +59,14 @@ function Brand() {
         priority
         className="h-10 w-auto shrink-0 object-contain sm:h-11"
       />
-      {/* 品牌名与域名两行整体与左侧 LOGO 等高，上下对齐 */}
-      <span className="flex flex-col justify-between self-stretch">
-        <span className="text-[17px] font-semibold leading-none tracking-[-0.02em] text-foreground sm:text-[18px]">
+      {/* 品牌名 + 域名：两行紧凑成组，整体在 LOGO 高度内垂直居中 */}
+      <span className="flex flex-col gap-[2px]">
+        <span className="text-[17.5px] font-semibold leading-[1.08] tracking-[-0.01em] text-foreground sm:text-[19px]">
           {brand.name}
         </span>
-        <span className="text-[11px] leading-none tracking-[0.01em] text-muted-foreground">{brand.domain}</span>
+        <span className="text-[10.5px] font-medium leading-[1.1] tracking-[0.08em] text-muted-foreground sm:text-[11px]">
+          {brand.domain}
+        </span>
       </span>
     </Link>
   );
